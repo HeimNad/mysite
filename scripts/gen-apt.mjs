@@ -12,19 +12,14 @@
 // 依赖会被打进包文件（htop 用到 elapsed/human/padCols 共约 35 行）——
 // 真的 .deb 也是这样，小工具代码各自带一份
 import { build } from "esbuild";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { PACKAGES } from "../lib/terminal/packages.ts";
 
-/** 包名 → 入口。只有程序包在这里，数据包（figlet 的字体）本来就是文件 */
-const ENTRIES = {
-  vim: "lib/terminal/vim.ts",
-  htop: "lib/terminal/htop.ts",
-};
-
-for (const [name, entry] of Object.entries(ENTRIES)) {
-  const pkg = PACKAGES[name];
-  if (!pkg?.path) throw new Error(`packages.ts 里 ${name} 没登记 path`);
-
+// 只有登记了 entry 的是程序包。数据包（figlet 的字体）本来就是文件，不用编
+for (const pkg of Object.values(PACKAGES)) {
+  if (!pkg.entry) continue;
+  const entry = pkg.entry;
   const out = "public" + pkg.path;
   const result = await build({
     entryPoints: [entry],
@@ -37,6 +32,7 @@ for (const [name, entry] of Object.entries(ENTRIES)) {
   });
 
   const code = result.outputFiles[0].text;
+  mkdirSync(dirname(out), { recursive: true }); // 新包的目录第一次编时还不存在
   writeFileSync(out, code);
   console.log(`✓ ${pkg.path}  ${new TextEncoder().encode(code).length} B`);
 }

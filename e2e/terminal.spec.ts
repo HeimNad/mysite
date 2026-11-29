@@ -855,6 +855,22 @@ test("apt 输出里那个下载地址真能打开", async ({ page }) => {
   await expect(page.getByRole("link", { name: "figlet_2.2.5-3.flf" })).toBeVisible();
 });
 
+test("cal 和 ddate 要先装，装的时候真的下载了那个模块", async ({ page }) => {
+  const { log } = await boot(page);
+  await run(page, "cal 9 1752");
+  await expect(log).toContainText("sudo apt install ncal");
+
+  const fetched = page.waitForResponse((r) => r.url().endsWith("/apt/pool/universe/n/ncal/ncal_12.1.8.js"));
+  await install(page, "ncal");
+  expect((await fetched).status()).toBe(200);
+  await run(page, "cal 9 1752");
+  await expect(log.locator(".line").last()).toContainText("1  2 14 15 16");
+
+  await install(page, "ddate");
+  await run(page, "ddate 29 2 2024");
+  await expect(log.locator(".line").last()).toHaveText("St. Tib's Day, 3190 YOLD");
+});
+
 test("草稿在生产构建里连终端也看不见", async ({ page }) => {
   const { log } = await boot(page);
   await run(page, "ls posts");

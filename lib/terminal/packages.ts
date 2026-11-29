@@ -14,6 +14,8 @@ export type Pkg = {
   /** apt 输出里的"解压后占用" */
   installedSize: number;
   desc: Msg;
+  /** 程序包的源码入口，npm run apt 从这里编出 path。数据包没有这一项 */
+  entry?: string;
 };
 
 export const PACKAGES: Record<string, Pkg> = {
@@ -23,12 +25,14 @@ export const PACKAGES: Record<string, Pkg> = {
   vim: {
     version: "2:9.1.0016-1",
     path: "/apt/pool/universe/v/vim/vim_9.1.0016.js",
+    entry: "lib/terminal/vim.ts",
     installedSize: 3_500_000,
     desc: { zh: "Vi IMproved 文本编辑器", en: "Vi IMproved - enhanced vi editor" },
   },
   htop: {
     version: "3.3.0-4",
     path: "/apt/pool/universe/h/htop/htop_3.3.0.js",
+    entry: "lib/terminal/htop.ts",
     installedSize: 350_000,
     desc: { zh: "交互式进程查看器", en: "interactive processes viewer" },
   },
@@ -40,6 +44,21 @@ export const PACKAGES: Record<string, Pkg> = {
       zh: "把普通文本变成大号字符画",
       en: "make large letters out of ordinary text",
     },
+  },
+  // 版本号和解压后大小取自 packages.ubuntu.com 的 noble（24.04）页面
+  ncal: {
+    version: "12.1.8",
+    path: "/apt/pool/universe/n/ncal/ncal_12.1.8.js",
+    entry: "lib/terminal/cal.ts",
+    installedSize: 58_000,
+    desc: { zh: "显示日历和复活节日期", en: "display a calendar and the date of Easter" },
+  },
+  ddate: {
+    version: "0.2.2-1build1",
+    path: "/apt/pool/universe/d/ddate/ddate_0.2.2-1build1.js",
+    entry: "lib/terminal/ddate.ts",
+    installedSize: 34_000,
+    desc: { zh: "把公历日期换算成 Discordian 历", en: "convert Gregorian dates to Discordian dates" },
   },
 };
 

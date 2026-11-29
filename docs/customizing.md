@@ -144,12 +144,15 @@ ll: "ls -l",
 2. `lib/terminal/packages.ts` 里登记 `path` `version` `desc`
 3. 给命令加 `pkg: "包名"`
 
-**程序包**（vim、htop）—— 载荷是编译出来的独立 ES 模块：
+**程序包**（vim、htop、ncal、ddate）—— 载荷是编译出来的独立 ES 模块：
 
-1. `PACKAGES` 里登记 `path`（放 `public/apt/pool/universe/<首字母>/<包名>/`）
-2. `scripts/gen-apt.mjs` 的 `ENTRIES` 加一行入口
-3. `terminal.tsx` 的 `installPkg` 里加一行 `import(path)`
-4. **跑 `npm run apt`**，产物提交进仓库（和 `npm run avatar` 一个模式）
+1. `PACKAGES` 里登记 `path`（放 `public/apt/pool/universe/<首字母>/<包名>/`）和 `entry`（源码入口）
+2. `terminal.tsx` 的 `Mods` 类型加一行，用到模块的地方才有类型
+3. **跑 `npm run apt`**，产物提交进仓库（和 `npm run avatar` 一个模式）
+
+装和卸不用另外写：登记了 `entry` 的包，装的时候 `import` 那个地址，卸的时候丢掉引用。
+输出文本的命令（`cal`、`ddate`）在 `run` 里用 `ctx.mod("包名")` 拿到模块，
+类型用 `typeof import("./cal.ts")` 断言。
 
 模块由 esbuild 打包，依赖一起打进去 —— 真的 .deb 也是各自带一份。装它就是
 `import` 那个地址：一次下载，`Get:1` 显示的就是刚取的那个文件，浏览器和
@@ -165,8 +168,8 @@ ll: "ls -l",
   就是 `process is not defined` —— 所以 `human()` 挪去了 `text.ts`。
 - **不能又 fetch 又 import**。那是同样的字节下载两遍，第二遍纯粹为了让日志好看。
 
-程序包还要在 `terminal.tsx` 的 `uninstallPkg` 里加一行把模块引用置空。模块本身
-已经进了浏览器的模块缓存，那个收不回来 —— 但引用一丢，命令就真的又不能用了。
+卸载时模块本身已经进了浏览器的模块缓存，那个收不回来 —— 但引用一丢，命令就真的
+又不能用了。
 
 ### apt 的输出为什么是中文的
 

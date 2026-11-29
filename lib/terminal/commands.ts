@@ -107,6 +107,11 @@ export type Ctx = {
   edit: (text: string, name: string) => void;
   /** 打开 htop。键盘从此归它，直到 q */
   monitor: () => void;
+  /**
+   * 程序包装好之后的模块，比如 ctx.mod("ncal")。命令被 pkg 门禁挡着，走到这里时
+   * 模块必然已加载。用的时候配 typeof import 断言类型 —— 静态 import 会把它拽回主包
+   */
+  mod: (name: string) => unknown;
 };
 
 /**
@@ -689,6 +694,31 @@ export const COMMANDS: Record<string, Cmd> = {
           return `${n}:${factorize(n).map((f) => " " + f).join("")}`;
         })
         .join("\n");
+    },
+  },
+
+  cal: {
+    desc: { zh: "显示日历", en: "display a calendar" },
+    usage: { zh: "cal [-y] [[月] 年]", en: "cal [-y] [[month] year]" },
+    pkg: "ncal",
+    man: {
+      zh: "cal 显示本月，cal 2026 显示全年，cal 9 1752 显示某年某月。\n1752 年 9 月少了 3 日到 13 日：英国那年从儒略历换成了格里高利历，\ncal 默认按这个日期换历。",
+      en: "cal shows this month, cal 2026 the whole year, cal 9 1752 one month.\nSeptember 1752 has no 3rd to 13th: Britain switched from the Julian to\nthe Gregorian calendar that month, and cal uses that switch by default.",
+    },
+    run(args, _stdin, ctx) {
+      return (ctx.mod("ncal") as typeof import("./cal.ts")).cal(args, new Date(), ctx.lang);
+    },
+  },
+  ddate: {
+    desc: { zh: "换算成 Discordian 历", en: "convert to the Discordian calendar" },
+    usage: { zh: "ddate [+格式] [日 月 年]", en: "ddate [+format] [day month year]" },
+    pkg: "ddate",
+    man: {
+      zh: "Discordian 历一年 5 季，每季 73 天，一周 5 天。\n闰年的 2 月 29 日叫 St. Tib's Day，不属于任何一季。\n格式里 %A 星期，%B 季，%d 日，%Y 年，%. 随机一句，%X 距离 X-Day 的天数。",
+      en: "The Discordian year has 5 seasons of 73 days and a 5-day week.\nFebruary 29 is St. Tib's Day, which belongs to no season.\nIn a format, %A is the weekday, %B the season, %d the day, %Y the year,\n%. a random exclamation and %X the days until X-Day.",
+    },
+    run(args, _stdin, ctx) {
+      return (ctx.mod("ddate") as typeof import("./ddate.ts")).ddate(args, new Date());
     },
   },
 

@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execute } from "../lib/terminal/shell.ts";
 import { factorize, revText, seqNums, shuffle, tacText } from "../lib/terminal/textutils.ts";
+import { calMonth, calYear, monthDays } from "../lib/terminal/cal.ts";
+import { ddate } from "../lib/terminal/ddate.ts";
 import { at, ctxOf, ROOT } from "./fixtures.mts";
 
 const run = (cmd: string, lang: "zh" | "en" = "en") => execute(cmd, ctxOf(ROOT, at(), [], lang));
@@ -61,4 +63,103 @@ test("factor 的输出格式、大数和报错", async () => {
   assert.deepEqual(factorize(2n ** 127n - 1n), [2n ** 127n - 1n]);
   assert.equal((await run("factor -3")).error, "factor: ‘-3’ is not a valid positive integer");
   assert.equal((await run("factor abc", "zh")).error, 'factor: "abc" 不是有效的正整数');
+});
+
+// ---------- cal / ddate（apt 装的程序包）----------
+// 下面两段期望值是从 macOS 的 cal 原样抓的：它和 Ubuntu 的 ncal 是同一份 FreeBSD 代码
+
+const SEPT_1752 = [
+    "   September 1752     ",
+    "Su Mo Tu We Th Fr Sa  ",
+    "       1  2 14 15 16  ",
+    "17 18 19 20 21 22 23  ",
+    "24 25 26 27 28 29 30  ",
+    "                      ",
+    "                      ",
+    "                      ",
+  ].join("\n");
+
+test("cal 9 1752 少了 11 天，和真 cal 逐字一致", async () => {
+  assert.equal(calMonth(1752, 9, "en"), SEPT_1752);
+  assert.deepEqual(monthDays(1752, 9).slice(0, 3), [1, 2, 14]);
+  // 1700 年按儒略历是闰年，按格里高利历不是。换历之前的年份得按儒略历算
+  assert.equal(monthDays(1700, 2).length, 29);
+  assert.equal(monthDays(1900, 2).length, 28);
+});
+
+test("cal -y 和真 cal 逐字一致", () => {
+  assert.equal(calYear(2026, "en"), [
+    "                            2026",
+    "      January               February               March          ",
+    "Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa  ",
+    "             1  2  3   1  2  3  4  5  6  7   1  2  3  4  5  6  7  ",
+    " 4  5  6  7  8  9 10   8  9 10 11 12 13 14   8  9 10 11 12 13 14  ",
+    "11 12 13 14 15 16 17  15 16 17 18 19 20 21  15 16 17 18 19 20 21  ",
+    "18 19 20 21 22 23 24  22 23 24 25 26 27 28  22 23 24 25 26 27 28  ",
+    "25 26 27 28 29 30 31                        29 30 31              ",
+    "                                                                  ",
+    "",
+    "       April                  May                   June          ",
+    "Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa  ",
+    "          1  2  3  4                  1  2      1  2  3  4  5  6  ",
+    " 5  6  7  8  9 10 11   3  4  5  6  7  8  9   7  8  9 10 11 12 13  ",
+    "12 13 14 15 16 17 18  10 11 12 13 14 15 16  14 15 16 17 18 19 20  ",
+    "19 20 21 22 23 24 25  17 18 19 20 21 22 23  21 22 23 24 25 26 27  ",
+    "26 27 28 29 30        24 25 26 27 28 29 30  28 29 30              ",
+    "                      31                                          ",
+    "",
+    "        July                 August              September        ",
+    "Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa  ",
+    "          1  2  3  4                     1         1  2  3  4  5  ",
+    " 5  6  7  8  9 10 11   2  3  4  5  6  7  8   6  7  8  9 10 11 12  ",
+    "12 13 14 15 16 17 18   9 10 11 12 13 14 15  13 14 15 16 17 18 19  ",
+    "19 20 21 22 23 24 25  16 17 18 19 20 21 22  20 21 22 23 24 25 26  ",
+    "26 27 28 29 30 31     23 24 25 26 27 28 29  27 28 29 30           ",
+    "                      30 31                                       ",
+    "",
+    "      October               November              December        ",
+    "Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa  ",
+    "             1  2  3   1  2  3  4  5  6  7         1  2  3  4  5  ",
+    " 4  5  6  7  8  9 10   8  9 10 11 12 13 14   6  7  8  9 10 11 12  ",
+    "11 12 13 14 15 16 17  15 16 17 18 19 20 21  13 14 15 16 17 18 19  ",
+    "18 19 20 21 22 23 24  22 23 24 25 26 27 28  20 21 22 23 24 25 26  ",
+    "25 26 27 28 29 30 31  29 30                 27 28 29 30 31        ",
+    "                                                                  ",
+  ].join("\n"));
+});
+
+test("cal 的中文月份名是 glibc 的写法，星期一个字", () => {
+  const zh = calMonth(2026, 11, "zh").split("\n");
+  assert.equal(zh[0].trim(), "十一月 2026");
+  assert.equal(zh[1], "日 一 二 三 四 五 六  ");
+});
+
+test("cal 要先装 ncal，装了才有", async () => {
+  const r = await run("cal");
+  assert.equal(r.error, "Command 'cal' not found, but can be installed with:\nsudo apt install ncal");
+  const ctx = ctxOf(ROOT, at(), [], "en", new Map([["ncal", "12.1.8"]]));
+  assert.equal((await execute("cal 9 1752", ctx)).output, SEPT_1752);
+  assert.equal((await execute("cal 13 2026", ctx)).error, "cal: 13 is neither a month number (1..12) nor a name");
+  assert.equal((await execute("cal 1 0", ctx)).error, "cal: year `0' not in range 1..9999");
+  // 管道：cal 的输出是普通文本
+  assert.match((await execute("cal 9 1752 | grep 14", ctx)).output as string, /1  2 14 15 16/);
+});
+
+test("ddate 的换算：季、日、星期、节日和 St. Tib's Day", () => {
+  const d = (...a: string[]) => ddate(a, new Date(2026, 10, 29));
+  // 11 月 29 日是一年里第 333 天：第 5 季第 41 天，332 % 5 = 2 是 Pungenday
+  assert.equal(d(), "Today is Pungenday, the 41st day of The Aftermath in the YOLD 3192");
+  assert.equal(d("29", "11", "2026"), "Pungenday, The Aftermath 41, 3192 YOLD");
+  assert.equal(d("29", "2", "2024"), "St. Tib's Day, 3190 YOLD");
+  // St. Tib's Day 不占位置，所以 3 月 1 日永远是 Chaos 60
+  assert.equal(d("1", "3", "2024"), "Setting Orange, Chaos 60, 3190 YOLD");
+  assert.equal(d("31", "12", "2024"), "Setting Orange, The Aftermath 73, 3190 YOLD");
+  // 每季第 5 天是节日，immediate 格式里才会多一行 Celebrate
+  assert.equal(
+    d("+%{%A, the %e day of %B%} in the YOLD %Y%N%nCelebrate %H", "5", "1", "2026"),
+    "Setting Orange, the 5th day of Chaos in the YOLD 3192\nCelebrate Mungday"
+  );
+  assert.equal(ddate([], new Date(2024, 1, 29)), "Today is St. Tib's Day in the YOLD 3190");
+  assert.throws(() => d("30", "2", "2026"), /Invalid date -- out of range/);
+  assert.throws(() => d("1", "2"), /usage: ddate \[\+format\] \[day month year\]/);
 });

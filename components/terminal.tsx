@@ -21,6 +21,17 @@ import { detectLang, type Lang } from "@/lib/site/i18n";
 import { execute } from "@/lib/terminal/shell";
 import { ME, SHELL_NAME } from "@/lib/site/me";
 
+/**
+ * 程序包 → 它的模块类型。只用 typeof import，不会把模块拽进主包。
+ * 加程序包时在这里加一行，用到它的地方才有类型
+ */
+type Mods = {
+  vim: typeof import("@/lib/terminal/vim");
+  htop: typeof import("@/lib/terminal/htop");
+  ncal: typeof import("@/lib/terminal/cal");
+  ddate: typeof import("@/lib/terminal/ddate");
+};
+
 /** 模式按键栏上的键。桌面端有物理键盘，这些只在窄屏出现 */
 const VIM_KEYS = [
   { label: "Esc", key: "Escape" },
@@ -80,9 +91,8 @@ export default function Terminal({
   const [htop, setHtop] = useState<HtopState | null>(null);
   // htop 每一拍的快照。渲染期不该读 performance.now() / navigator，
   // 所以进程、机器参数和延迟都在定时器里量好放进 state
-  // apt 装进来的模块。命令被 pkg 门禁挡着，所以有 vim/htop 状态时它们必然已加载
-  const vimMod = useRef<typeof import("@/lib/terminal/vim") | null>(null);
-  const htopMod = useRef<typeof import("@/lib/terminal/htop") | null>(null);
+  // apt 装进来的模块，键是包名。命令被 pkg 门禁挡着，所以有 vim/htop 状态时它们必然已加载
+  const mods = useRef<Partial<Mods>>({});
   const [snap, setSnap] = useState<{ procs: Proc[]; machine: Machine; lag: number | null } | null>(null);
   // 输入法合成中：这期间的中间态不该逐字插进缓冲区
   const composing = useRef(false);
@@ -192,11 +202,10 @@ export default function Terminal({
     let body = pkg.version; // 门禁只看这一项在不在
     let bytes: number;
 
-    if (name === "vim" || name === "htop") {
+    if (pkg.entry) {
       // turbopackIgnore：不加的话打包器会把模块拽回主包，"下载"就成了演戏
       const mod = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ pkg.path);
-      if (name === "vim") vimMod.current = mod as typeof import("@/lib/terminal/vim");
-      else htopMod.current = mod as typeof import("@/lib/terminal/htop");
+      (mods.current as Record<string, unknown>)[name] = mod;
       const entry = performance
         .getEntriesByType("resource")
         .findLast((r) => r.name.endsWith(pkg.path)) as PerformanceResourceTiming | undefined;
@@ -238,8 +247,7 @@ export default function Terminal({
    * 而且刷新之后还是没有。再装一次会重新走 import，只是这回浏览器从缓存给
    */
   function uninstallPkg(name: string): void {
-    if (name === "vim") vimMod.current = null;
-    if (name === "htop") htopMod.current = null;
+    delete (mods.current as Record<string, unknown>)[name];
     setPkgs((prev) => {
       const next = new Map(prev);
       next.delete(name);
@@ -373,7 +381,7 @@ export default function Terminal({
       panic: setPanic,
       machine,
       page: (text, name) => setPager(openPager(text, name, viewportRows())),
-      edit: (text, name) => setVim(vimMod.current!.openVim(text, name, viewportRows())),
+      edit: (text, name) => setVim(mods.current.vim!.openVim(text, name, viewportRows())),
       // 真的写剪贴板。浏览器可能拒绝（页面没聚焦、非用户手势），拒了就照实说
       clipboard: async (text) => {
         try {
@@ -392,6 +400,7 @@ export default function Terminal({
         await fetch(path, { cache: "no-store" });
         return performance.now() - t0;
       },
+      mod: (name) => (mods.current as Record<string, unknown>)[name],
       monitor: () => {
         setSnap(null); // 清掉上一次的，别让旧进程表闪一下
         setHtop({ selected: 0 });
@@ -404,8 +413,8 @@ export default function Terminal({
    * iOS 的软键盘没有 Esc，没有这条路手机用户会被困在插入模式里出不来
    */
   function sendVim(key: string) {
-    if (!vim || !vimMod.current) return;
-    const next = vimMod.current!.vimKey(vim, key);
+    if (!vim || !mods.current.vim) return;
+    const next = mods.current.vim!.vimKey(vim, key);
     // 退出什么都不留：备用屏幕的语义就是"原样恢复"，真 vim 退出后
     // 屏幕上看不到刚才编辑的内容
     if (next === null) setVim(null);
@@ -414,8 +423,8 @@ export default function Terminal({
   }
 
   function sendHtop(key: string) {
-    if (!htop || !htopMod.current) return;
-    const action = htopMod.current!.htopKey(htop, key, procSnapshot());
+    if (!htop || !mods.current.htop) return;
+    const action = mods.current.htop!.htopKey(htop, key, procSnapshot());
     if (action.kind === "quit") setHtop(null);
     else if (action.kind === "kill") killProc(action.pid);
     else setHtop(action.state);
@@ -835,9 +844,9 @@ export default function Terminal({
       >
         {lines}
       </div>
-      {htop && snap && htopMod.current && (
+      {htop && snap && mods.current.htop && (
         <HtopScreen
-          {...htopMod.current.htopView({
+          {...mods.current.htop.htopView({
             procs: snap.procs,
             machine: snap.machine,
             lagPercent: snap.lag,
@@ -848,8 +857,8 @@ export default function Terminal({
           })}
         />
       )}
-      {vim && vimMod.current && (
-        <VimScreen {...vimMod.current.vimView(vim)} hint={composeHint} />
+      {vim && mods.current.vim && (
+        <VimScreen {...mods.current.vim.vimView(vim)} hint={composeHint} />
       )}
       {(vim || pager) && (
         <ModeKeys
@@ -883,7 +892,7 @@ export default function Terminal({
             if (vim?.mode === "insert") {
               if (composing.current) return; // 合成中的中间态不插
               if (e.target.value) {
-                setVim(vimMod.current!.insertText(vim, e.target.value));
+                setVim(mods.current.vim!.insertText(vim, e.target.value));
                 edit("");
               }
               return;
@@ -909,7 +918,7 @@ export default function Terminal({
             setComposeHint("");
             // 合成完的整串一次插进去，中间态不进缓冲区
             if (vim?.mode === "insert") {
-              if (e.data) setVim(vimMod.current!.insertText(vim, e.data));
+              if (e.data) setVim(mods.current.vim!.insertText(vim, e.data));
               edit("");
             }
           }}
