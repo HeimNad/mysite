@@ -18,7 +18,7 @@ test("readContent 读盘：目录嵌套、剥 frontmatter、插值 {{...}}", asy
   const post = getNode(root, ["posts", "why-a-terminal.md"]) as string;
   assert.doesNotMatch(post, /^---/, "frontmatter 必须剥掉");
   assert.doesNotMatch(post, /title:/, "frontmatter 的字段不该漏出来");
-  assert.match(post, /^# 为什么我的网站是个终端/);
+  assert.match(post, /^# 管道是怎么实现的/);
 
   const contact = getNode(root, ["contact.txt"]) as string;
   assert.match(contact, new RegExp(ME.email), "{{email}} 应该被替换");

@@ -1,37 +1,38 @@
 ---
-title: 为什么我的网站是个终端
+title: 管道是怎么实现的
 date: 2026-07-29
 tags: 终端, Next.js
 ---
 
-# 为什么我的网站是个终端
+# 管道是怎么实现的
 
-终端风个人主页满地都是，绝大多数是八个硬编码命令的贴图：
-输入 `about` 弹一段话，输入别的就报 "command not found"。
-玩三十秒就穿了。
+这个站的终端支持管道：
 
-所以我给自己定了一条规矩：**访客随手试的东西，应该真的能用。**
+```
+heimnad@web:~$ cat skills.txt | grep Language | wc -l
+3
+```
 
-于是有了管道。`cat skills.txt | grep Language | wc -l` 会老老实实地
-数出三行，因为每个命令真的把文本传给了下一个。于是有了 `cd`，
-提示符会跟着变。于是有了 `man`，每一页都是从命令自己的元数据生成的，
-不可能和实现脱节。
-
-管道听起来最玄，其实是最简单的一个 —— 只要让每个命令**返回**文本
-而不是自己往屏幕上打，串起来就是一个 for 循环：
+每条命令的 `run` 返回一段文本，不直接写到屏幕上。shell 把输入按 `|` 切成几段，依次执行，上一段的返回值就是下一段的 stdin：
 
 ```ts
 for (let i = 0; i < stages.length; i++) {
-  const [name, ...args] = stages[i].split(/\s+/).filter(Boolean);
+  const [name, ...args] = stages[i];
   const isLast = i === stages.length - 1;
-  output = COMMANDS[name].run(args, stdin, { ...ctx, piped: !isLast });
-  if (!isLast) stdin = output; // 上一条的 stdout 就是下一条的 stdin
+  output = await COMMANDS[name].run(args, stdin, { ...ctx, piped: !isLast });
+  if (!isLast) stdin = output;
 }
 ```
 
-这些加起来并没有多少代码，但它把"贴图"变成了"能玩的东西"。
-深度比广度重要 —— 二十个假命令不如五个真命令。
+这是简化过的版本。`lib/terminal/shell.ts` 里的完整代码还处理了别名展开、未安装的软件包和报错。
 
-顺便说，你现在读的这个文件是磁盘上真实的 markdown。
-`ls posts` 列出的是目录里真实的文件名。
-我往 content/ 里丢一个 .md，网站就多一篇文章，不用改任何代码。
+`piped` 告诉命令它的输出会不会交给下一条。`ls` 用它决定排版：接管道时一行一个文件，直接显示时排成一行。
+
+`neofetch` 这类命令输出的是图形，不是文本，放在管道中间会报错：
+
+```
+heimnad@web:~$ neofetch | wc -l
+neofetch: 输出不是文本，不能接管道
+```
+
+文章是 `content/posts/` 下的 markdown 文件。在终端里执行 `cat posts/why-a-terminal.md` 可以看到这篇的源文件。

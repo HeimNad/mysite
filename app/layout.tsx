@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   // 文章页只给自己的 title，模板补上站点名
   title: { default: `${ME.user}@${ME.host}:~$`, template: `%s — ${ME.name}` },
-  description: `${ME.name} 的终端风个人网站 —— 输入命令来认识我。A terminal you can actually use: pipes, cd and man pages all work.`,
+  description: `${ME.name} 的个人网站，首页是一个可以输入命令的终端。${ME.name}'s personal site. The home page is a terminal you can type commands into.`,
 };
 
 export const viewport: Viewport = {

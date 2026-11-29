@@ -1,7 +1,7 @@
 # projects
 
-更多项目正在路上。先去 GitHub 看看吧: {{github}}
+其他项目在 GitHub：{{github}}
 
 ---
 
-More projects are on the way. In the meantime, GitHub has the rest: {{github}}
+Other projects are on GitHub: {{github}}

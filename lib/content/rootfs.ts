@@ -74,26 +74,25 @@ HOME_URL="${ME.repo}"`,
     usr: {
       share: {
         doc: {
-          README: `内容在 /home/${ME.user}，也就是 ~。cd ~ 回去。
+          README: `内容在 /home/${ME.user}。
 
-管道、cd、Tab 补全、相对路径、man page 都按 POSIX 的习惯工作。
+help 列出命令，man <命令> 查看用法。
 
 ---
 
-The content lives in /home/${ME.user}, that is, ~. Run cd ~ to get there.
+The content lives in /home/${ME.user}.
 
-Pipes, cd, Tab completion, relative paths and man pages behave the way
-POSIX taught you to expect.`,
+Run help to list commands, and man <command> to see how one is used.`,
         },
       },
     },
     var: {
       log: {
-        "visits.log": `[INFO ] 会话开始。有一个统计页面浏览量的脚本，不种 cookie，不跨站跟踪
-[INFO ] 所以站长知道有多少人来过，但不知道你是谁
+        "visits.log": `[INFO ] 会话开始
+[INFO ] 页面浏览量统计：Vercel Analytics，不使用 cookie
 [WARN ] 检测到有人在读日志文件，好奇心水平: 偏高
-[INFO ] Session started. One script counts page views. No cookies, no
-[INFO ] cross-site tracking. He knows how many came, not who you are.
+[INFO ] session started
+[INFO ] page views counted by Vercel Analytics, no cookies
 [WARN ] Someone is reading the log files. Curiosity level: elevated.
 [INFO ] 一切正常 / all systems nominal`,
       },

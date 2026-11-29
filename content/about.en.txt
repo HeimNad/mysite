@@ -1,11 +1,10 @@
 Hi, I'm {{name}}, {{title.en}}.
 
-This site is a terminal. Pipes, cd, Tab completion and man pages all work.
-Try: cat skills.txt | grep Language | wc -l
-
-  help      what you can do here
-  posts     things I've written (Chinese only for now)
-  tree /    the whole filesystem
+  help      list commands
+  posts     articles (in Chinese for now)
+  tree /    the whole file system
   contact   how to reach me
+
+Try: cat skills.txt | grep Language | wc -l
 
 Source: {{repo}}
