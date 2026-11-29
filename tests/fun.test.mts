@@ -6,6 +6,7 @@ import { execute } from "../lib/terminal/shell.ts";
 import { factorize, revText, seqNums, shuffle, tacText } from "../lib/terminal/textutils.ts";
 import { calMonth, calYear, monthDays } from "../lib/terminal/cal.ts";
 import { ddate } from "../lib/terminal/ddate.ts";
+import { aptMoo } from "../lib/terminal/moo.ts";
 import { at, ctxOf, ROOT } from "./fixtures.mts";
 
 const run = (cmd: string, lang: "zh" | "en" = "en") => execute(cmd, ctxOf(ROOT, at(), [], lang));
@@ -162,4 +163,64 @@ test("ddate 的换算：季、日、星期、节日和 St. Tib's Day", () => {
   assert.equal(ddate([], new Date(2024, 1, 29)), "Today is St. Tib's Day in the YOLD 3190");
   assert.throws(() => d("30", "2", "2026"), /Invalid date -- out of range/);
   assert.throws(() => d("1", "2"), /usage: ddate \[\+format\] \[day month year\]/);
+});
+
+// ---------- apt moo / apt 帮助页 / make / sudo ----------
+// 文字全部取自源码：apt 2.7.14 的 private-moo.cc 和 zh_CN.po、make 4.3、sudo 1.9.15
+
+const NORMAL_DAY = new Date(2026, 10, 29, 12, 0, 0);
+
+test("apt moo 每多一个 moo 换一头牛，牛按台词长度往右挪", () => {
+  // 台词连同换行 30 个字符，30 / 4 = 7 个空格
+  assert.equal(
+    aptMoo(0, 0, NORMAL_DAY),
+    [
+      "                (__) ",
+      "                (oo) ",
+      "          /------\\/ ",
+      "         / |    ||   ",
+      "        *  /\\---/\\ ",
+      "           ~~   ~~   ",
+      '..."Have you mooed today?"...',
+    ].join("\n")
+  );
+  assert.match(aptMoo(1, 0, NORMAL_DAY), /_______~\(\.\.\)~/);
+  // 第三头：地面那一行是 1 + 24 + (30 - 28) = 27 个字符
+  assert.match(aptMoo(2, 0, NORMAL_DAY), /\n_{10}\|_\|_\|_{12}\n/);
+  assert.equal(aptMoo(0, 2, NORMAL_DAY), "Have you mooed today?", "-qq 只说那句话");
+});
+
+test("apt moo 的台词看日期，4 月 1 日换成另一头", () => {
+  assert.match(aptMoo(0, 0, new Date(2026, 11, 25)), /Happy package management day!/);
+  assert.match(aptMoo(0, 0, new Date(2026, 7, 16)), /Three moos for Debian!/);
+  assert.match(aptMoo(0, 0, new Date(2026, 1, 18)), /It's Super Cow!/);
+  assert.match(aptMoo(5, 0, new Date(2026, 3, 1)), /Have you smashed some milk today\?/);
+});
+
+test("apt 不带命令是帮助页，最后一行是超级牛力", async () => {
+  const help = (await out("apt")).split("\n");
+  assert.equal(help[0], "apt 2.7.14 (all)");
+  assert.equal(help.at(-1), " ".repeat(40) + "This APT has Super Cow Powers.");
+  assert.equal(await out("apt help"), help.join("\n"));
+  assert.equal(await out("apt -v"), "apt 2.7.14 (all)");
+  // setw 数字节：中文那行 29 个字节，所以前面是 41 个空格，比英文多一格
+  const zh = ((await run("apt", "zh")).output as string).split("\n");
+  assert.equal(zh.at(-1), " ".repeat(41) + "本 APT 具有超级牛力。");
+  assert.ok(zh.includes("  autoremove - 卸载所有自动安装且不再使用的软件包"), "要用 2.7.14 的译文，不是 main 分支的");
+});
+
+test("make 要先装；装了之后 make love 没有规则", async () => {
+  assert.equal(
+    (await run("make love")).error,
+    "Command 'make' not found, but can be installed with:\nsudo apt install make"
+  );
+  const ctx = (lang: "zh" | "en") => ctxOf(ROOT, at(), [], lang, new Map([["make", "4.3-4.1build2"]]));
+  assert.equal((await execute("make love", ctx("en"))).error, "make: *** No rule to make target 'love'.  Stop.");
+  assert.equal((await execute("make", ctx("en"))).error, "make: *** No targets specified and no makefile found.  Stop.");
+  assert.equal((await execute("make love", ctx("zh"))).error, "make: *** 没有规则可制作目标“love”。 停止。");
+});
+
+test("sudo 的拒绝照 1.9.15：没有\"此事将被报告\"", async () => {
+  assert.equal((await run("sudo ls")).error, "heimnad is not in the sudoers file.");
+  assert.equal((await run("sudo ls", "zh")).error, "heimnad 未出现在 sudoers 文件中。");
 });

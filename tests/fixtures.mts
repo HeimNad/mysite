@@ -9,9 +9,10 @@ import type { Machine } from "../lib/terminal/procfs.ts";
 import type { Lang } from "../lib/site/i18n.ts";
 import * as cal from "../lib/terminal/cal.ts";
 import * as ddate from "../lib/terminal/ddate.ts";
+import * as make from "../lib/terminal/make.ts";
 
 /** 程序包的模块。线上是装包时 import 进来的那个文件，这里直接给源码 */
-const MODS: Record<string, unknown> = { ncal: cal, ddate };
+const MODS: Record<string, unknown> = { ncal: cal, ddate, make };
 
 /** 测试用的树，挂在家目录下，和真实结构一致 */
 export const FIXTURE: FSDir = {

@@ -871,6 +871,20 @@ test("cal 和 ddate 要先装，装的时候真的下载了那个模块", async 
   await expect(log.locator(".line").last()).toHaveText("St. Tib's Day, 3190 YOLD");
 });
 
+test("apt moo 出牛，make love 要先装 make", async ({ page }) => {
+  const { log } = await boot(page);
+  await run(page, "apt moo");
+  await expect(log.locator(".line").last()).toContainText("(oo)");
+  await run(page, "apt");
+  await expect(log.locator(".line").last()).toContainText("本 APT 具有超级牛力。");
+
+  await run(page, "make love");
+  await expect(log).toContainText("sudo apt install make");
+  await install(page, "make");
+  await run(page, "make love");
+  await expect(log.locator(".err").last()).toHaveText("make: *** 没有规则可制作目标“love”。 停止。");
+});
+
 test("草稿在生产构建里连终端也看不见", async ({ page }) => {
   const { log } = await boot(page);
   await run(page, "ls posts");

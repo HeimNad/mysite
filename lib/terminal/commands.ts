@@ -5,6 +5,7 @@ import { ME, OS_NAME, SHELL_NAME, VERSION } from "../site/me.ts";
 import { LANGS, pick, type Lang, type Msg } from "../site/i18n.ts";
 import { displayWidth, padCols } from "./text.ts";
 import { aptSize, PACKAGES } from "./packages.ts";
+import { aptMoo } from "./moo.ts";
 import { getFont, renderFiglet } from "./figlet.ts";
 import { INIT_PID, psTable, type Proc } from "./procs.ts";
 import { dfTable, freeTable, unameLine, type Machine } from "./procfs.ts";
@@ -722,6 +723,19 @@ export const COMMANDS: Record<string, Cmd> = {
     },
   },
 
+  make: {
+    desc: { zh: "按 Makefile 构建", en: "utility for directing compilation" },
+    usage: { zh: "make [目标...]", en: "make [target...]" },
+    pkg: "make",
+    man: {
+      zh: "这台机器上没有 Makefile，所以 make 只会告诉你找不到 makefile，\n或者没有规则能做出你要的目标。可以试试 make love。",
+      en: "There is no Makefile on this machine, so make can only tell you it found\nno makefile, or that no rule makes the target you asked for. Try make love.",
+    },
+    run(args, _stdin, ctx) {
+      return (ctx.mod("make") as typeof import("./make.ts")).make(args, ctx.lang);
+    },
+  },
+
   posts: {
     desc: { zh: "列出所有文章", en: "list all articles" },
     usage: { zh: "posts [标签]", en: "posts [tag]" },
@@ -1221,6 +1235,19 @@ export const COMMANDS: Record<string, Cmd> = {
     async run(args, _stdin, ctx) {
       const [sub, name] = args.filter((a) => !a.startsWith("-"));
       const { t } = ctx;
+      const flags = args.filter((a) => a.startsWith("-"));
+
+      // 不带命令、apt help、-h 都是帮助页；-v 只打第一行。照 apt 2.7.14 的 ShowCommonHelp
+      if (flags.includes("-v") || flags.includes("--version")) return aptVersion();
+      if (!sub || sub === "help" || flags.includes("-h") || flags.includes("--help"))
+        return aptHelp(ctx.lang);
+
+      if (sub === "moo") {
+        const moos = args.slice(args.indexOf("moo") + 1).filter((a) => a.toLowerCase() === "moo").length;
+        // -q 一次加一级，-qq 两级，--quiet 一级
+        const quiet = flags.reduce((n, f) => n + (f === "--quiet" ? 1 : /^-q+$/.test(f) ? f.length - 1 : 0), 0);
+        return aptMoo(moos, quiet, new Date());
+      }
 
       if (sub === "list") {
         return [
@@ -1380,11 +1407,10 @@ export const COMMANDS: Record<string, Cmd> = {
       // apt 是唯一借得到 root 的命令 —— 装包本来就该要权限，其余照旧不在 sudoers 里
       const [name, ...rest] = args;
       if (name === "apt") return COMMANDS.apt.run(rest, stdin, { ...ctx, asRoot: true });
+      // sudo 1.9.15（noble 的版本）已经去掉了"此事将被报告"。中文取自 sudoers 的 zh_CN.po。
+      // 真 sudo 在这之前会先问密码；Debian 编译时关掉了 lecture，所以没有那段"三条守则"
       throw new Error(
-        ctx.t(
-          `${ME.user} 不在 sudoers 文件中。此事将被报告。`,
-          `${ME.user} is not in the sudoers file. This incident will be reported.`
-        )
+        ctx.t(`${ME.user} 未出现在 sudoers 文件中。`, `${ME.user} is not in the sudoers file.`)
       );
     },
   },
@@ -1463,4 +1489,49 @@ export function visibleCommands(pkgs: Map<string, string>): string[] {
     ...Object.keys(COMMANDS).filter((n) => !COMMANDS[n].hidden && available(COMMANDS[n], pkgs)),
     ...Object.keys(ALIASES),
   ].sort();
+}
+
+/** apt -v。架构写 all：这个站上的包全是架构无关的，apt list 里也是 all */
+const aptVersion = () => "apt 2.7.14 (all)";
+
+/**
+ * apt 不带命令时的帮助页。结构照 apt 2.7.14 的 ShowCommonHelp，中文逐句取自同版本的 zh_CN.po。
+ * 最后一行用 std::setw(70) 右对齐，setw 数的是字节 —— 中文那行一个汉字算 3，所以会比英文那行更靠右
+ */
+function aptHelp(lang: Lang): string {
+  const zh = lang === "zh";
+  const cmds: [string, string, string][] = [
+    ["list", "list packages based on package names", "根据名称列出软件包"],
+    ["search", "search in package descriptions", "搜索软件包描述"],
+    ["show", "show package details", "显示软件包细节"],
+    ["install", "install packages", "安装软件包"],
+    ["reinstall", "reinstall packages", "重新安装软件包"],
+    ["remove", "remove packages", "移除软件包"],
+    ["autoremove", "automatically remove all unused packages", "卸载所有自动安装且不再使用的软件包"],
+    ["update", "update list of available packages", "更新可用软件包列表"],
+    ["upgrade", "upgrade the system by installing/upgrading packages", "通过 安装/升级 软件来更新系统"],
+    ["full-upgrade", "upgrade the system by removing/installing/upgrading packages", "通过 卸载/安装/升级 来更新系统"],
+    ["edit-sources", "edit the source information file", "编辑软件源信息文件"],
+    ["satisfy", "satisfy dependency strings", "使系统满足依赖关系字符串"],
+  ];
+  const usage = zh
+    ? "用法： apt [选项] 命令\n\n命令行软件包管理器 apt 提供软件包搜索，管理和信息查询等功能。\n它提供的功能与其他 APT 工具相同（像 apt-get 和 apt-cache），\n但是默认情况下被设置得更适合交互。"
+    : "Usage: apt [options] command\n\napt is a commandline package manager and provides commands for\nsearching and managing as well as querying information about packages.\nIt provides the same functionality as the specialized APT tools,\nlike apt-get and apt-cache, but enables options more suitable for\ninteractive use by default.";
+  const see = zh ? "参见 apt(8) 以获取更多关于可用命令的信息。" : "See apt(8) for more information about the available commands.";
+  const conf = zh
+    ? "程序配置选项及语法都已经在 apt.conf(5) 中阐明。\n欲知如何配置软件源，请参阅 sources.list(5)。\n软件包及其版本偏好可以通过 apt_preferences(5) 来设置。\n关于安全方面的细节可以参考 apt-secure(8)."
+    : "Configuration options and syntax is detailed in apt.conf(5).\nInformation about how to configure sources can be found in sources.list(5).\nPackage and version choices can be expressed via apt_preferences(5).\nSecurity details are available in apt-secure(8).";
+  const cow = zh ? "本 APT 具有超级牛力。" : "This APT has Super Cow Powers.";
+  const bytes = new TextEncoder().encode(cow).length;
+  return [
+    aptVersion(),
+    usage,
+    "",
+    zh ? "常用命令：" : "Most used commands:",
+    ...cmds.map(([c, en, z]) => `  ${c} - ${zh ? z : en}`),
+    "",
+    see,
+    conf,
+    " ".repeat(70 - bytes) + cow,
+  ].join("\n");
 }

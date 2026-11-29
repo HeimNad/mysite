@@ -60,6 +60,13 @@ export const PACKAGES: Record<string, Pkg> = {
     installedSize: 34_000,
     desc: { zh: "把公历日期换算成 Discordian 历", en: "convert Gregorian dates to Discordian dates" },
   },
+  make: {
+    version: "4.3-4.1build2",
+    path: "/apt/pool/main/m/make-dfsg/make_4.3-4.1build2.js",
+    entry: "lib/terminal/make.ts",
+    installedSize: 404_000,
+    desc: { zh: "控制编译过程的工具", en: "utility for directing compilation" },
+  },
 };
 
 /** apt 的字节数格式：30740 → "30.7 kB"，和 apt 一样用 kB 不是 KiB */

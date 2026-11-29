@@ -30,6 +30,7 @@ type Mods = {
   htop: typeof import("@/lib/terminal/htop");
   ncal: typeof import("@/lib/terminal/cal");
   ddate: typeof import("@/lib/terminal/ddate");
+  make: typeof import("@/lib/terminal/make");
 };
 
 /** 模式按键栏上的键。桌面端有物理键盘，这些只在窄屏出现 */
