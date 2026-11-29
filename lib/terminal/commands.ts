@@ -9,7 +9,18 @@ import { getFont, renderFiglet } from "./figlet.ts";
 import { INIT_PID, psTable, type Proc } from "./procs.ts";
 import { dfTable, freeTable, unameLine, type Machine } from "./procfs.ts";
 import { formatWeather, parseWttr } from "./weather.ts";
-import { cutLine, sortLines, trText, uniqLines } from "./textutils.ts";
+import {
+  cutLine,
+  factorize,
+  revText,
+  SEQ_MAX,
+  seqNums,
+  shuffle,
+  sortLines,
+  tacText,
+  trText,
+  uniqLines,
+} from "./textutils.ts";
 import gitlog from "../site/gitlog.json" with { type: "json" };
 import { SITE_URL } from "../site/me.ts";
 import {
@@ -582,6 +593,102 @@ export const COMMANDS: Record<string, Cmd> = {
         delete: flags.includes("d"),
         squeeze: flags.includes("s"),
       });
+    },
+  },
+  rev: {
+    desc: { zh: "把每一行的字符倒过来", en: "reverse lines characterwise" },
+    usage: { zh: "rev [文件...]", en: "rev [file...]" },
+    async run(args, stdin, ctx) {
+      return revText(await readInput(args, stdin, ctx, "rev"));
+    },
+  },
+  tac: {
+    desc: { zh: "倒序输出行", en: "concatenate and print files in reverse" },
+    usage: { zh: "tac [文件...]", en: "tac [file...]" },
+    man: { zh: "最后一行先出来。名字就是 cat 倒过来。", en: "Last line first. The name is cat backwards." },
+    async run(args, stdin, ctx) {
+      return tacText(await readInput(args, stdin, ctx, "tac"));
+    },
+  },
+  seq: {
+    desc: { zh: "输出一串数字", en: "print a sequence of numbers" },
+    usage: { zh: "seq [-w] [-s 分隔符] [首项 [步长]] 末项", en: "seq [-w] [-s sep] [first [incr]] last" },
+    man: {
+      zh: "seq 5 输出 1 到 5。seq 2 10 从 2 开始，seq 0 0.5 2 每次加 0.5。\n-w 用 0 补齐宽度，-s 换掉行间的换行。",
+      en: "seq 5 prints 1 to 5. seq 2 10 starts at 2, seq 0 0.5 2 steps by 0.5.\n-w pads with zeros to equal width, -s replaces the newline between numbers.",
+    },
+    run(args, _stdin, ctx) {
+      let sep: string | undefined;
+      let equalWidth = false;
+      const ops: string[] = [];
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === "-w") equalWidth = true;
+        else if (args[i] === "-s") sep = args[++i];
+        else if (args[i].startsWith("-s") && args[i].length > 2) sep = args[i].slice(2);
+        else ops.push(args[i]); // -5 这种负数是操作对象，不是选项
+      }
+      if (!ops.length || ops.length > 3)
+        throw new Error(
+          ctx.t(
+            `seq: ${ops.length ? "额外的操作对象" : "缺少操作对象"}\n请尝试执行 "seq --help" 来获取更多信息。`,
+            `seq: ${ops.length ? `extra operand ‘${ops[3]}’` : "missing operand"}\nTry 'seq --help' for more information.`
+          )
+        );
+      const bad = ops.find((o) => !/^[-+]?(\d+\.?\d*|\.\d+)$/.test(o));
+      if (bad)
+        throw new Error(ctx.t(`seq: 无效的浮点参数："${bad}"`, `seq: invalid floating point argument: ‘${bad}’`));
+      const nums = ops.map(Number);
+      if (ops.length === 3 && nums[1] === 0)
+        throw new Error(ctx.t(`seq: 无效的零增量："${ops[1]}"`, `seq: invalid Zero increment value: ‘${ops[1]}’`));
+      const decimals = Math.max(...ops.map((o) => (o.includes(".") ? o.split(".")[1].length : 0)));
+      return seqNums(nums, decimals, { sep, equalWidth });
+    },
+  },
+  shuf: {
+    desc: { zh: "打乱行的顺序", en: "generate random permutations" },
+    usage: { zh: "shuf [-n 行数] [-e 参数... | -i 下限-上限 | 文件]", en: "shuf [-n count] [-e args... | -i lo-hi | file]" },
+    man: {
+      zh: "-n 只取前几行，-e 打乱参数本身，-i 1-6 打乱一段整数。\n所以 shuf -i 1-6 -n 1 就是掷骰子。",
+      en: "-n keeps only the first few, -e shuffles the arguments themselves, -i 1-6 shuffles a range.\nSo shuf -i 1-6 -n 1 rolls a die.",
+    },
+    async run(args, stdin, ctx) {
+      const { n, rest } = takeNum(args, Infinity);
+      let items: string[];
+      if (rest[0] === "-e") items = rest.slice(1);
+      else if (rest[0] === "-i") {
+        const m = /^(\d+)-(\d+)$/.exec(rest[1] ?? "");
+        if (!m || Number(m[1]) > Number(m[2]) + 1)
+          throw new Error(ctx.t(`shuf: 无效的输入范围："${rest[1] ?? ""}"`, `shuf: invalid input range: ‘${rest[1] ?? ""}’`));
+        const lo = Number(m[1]);
+        const hi = Number(m[2]);
+        if (hi - lo >= SEQ_MAX) throw new Error(`shuf: more than ${SEQ_MAX} lines`);
+        items = Array.from({ length: hi - lo + 1 }, (_, i) => String(lo + i));
+      } else {
+        const text = await readInput(rest, stdin, ctx, "shuf");
+        items = (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
+      }
+      return shuffle(items).slice(0, n).join("\n");
+    },
+  },
+  factor: {
+    desc: { zh: "分解质因数", en: "print prime factors" },
+    usage: { zh: "factor [数字...]", en: "factor [number...]" },
+    man: {
+      zh: "没给数字就从标准输入读。多大的数都行，用的是 BigInt 和 Pollard rho。",
+      en: "With no numbers, reads them from standard input. Any size works: it uses BigInt and Pollard's rho.",
+    },
+    run(args, stdin, ctx) {
+      const ops = args.length ? args : (stdin ?? "").split(/\s+/).filter(Boolean);
+      if (!ops.length)
+        throw new Error(ctx.t("factor: 缺少操作对象", "factor: missing operand"));
+      return ops
+        .map((o) => {
+          if (!/^\+?\d+$/.test(o))
+            throw new Error(ctx.t(`factor: "${o}" 不是有效的正整数`, `factor: ‘${o}’ is not a valid positive integer`));
+          const n = BigInt(o);
+          return `${n}:${factorize(n).map((f) => " " + f).join("")}`;
+        })
+        .join("\n");
     },
   },
 

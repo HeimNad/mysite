@@ -116,3 +116,131 @@ export function trText(text: string, set1: string, set2: string, o: TrOpts = {})
   }
   return out.join("");
 }
+
+// ---------- rev / tac / seq / shuf / factor ----------
+
+/** 按行反转字符。按码点切，中文和 emoji 不会被拆坏 */
+export function revText(text: string): string {
+  return text
+    .split("\n")
+    .map((l) => [...l].reverse().join(""))
+    .join("\n");
+}
+
+/** 行倒序。末尾的换行不算一行，不然输出会以空行开头 */
+export function tacText(text: string): string {
+  const trailing = text.endsWith("\n");
+  const lines = (trailing ? text.slice(0, -1) : text).split("\n").reverse();
+  return lines.join("\n") + (trailing ? "\n" : "");
+}
+
+// ponytail: 管道传的是整段字符串，seq 1e9 会把标签页卡死。第 6 步改成流之后去掉
+export const SEQ_MAX = 1_000_000;
+
+export type SeqOpts = { sep?: string; equalWidth?: boolean };
+
+/**
+ * seq LAST / seq FIRST LAST / seq FIRST INCR LAST，和 GNU 一致：
+ * 小数位数取三个参数里最多的那个，所以 seq 0 0.5 2 输出 0.0 0.5 1.0 1.5 2.0
+ */
+export function seqNums(nums: number[], decimals: number, o: SeqOpts = {}): string {
+  const [first, incr, last] =
+    nums.length === 1 ? [1, 1, nums[0]] : nums.length === 2 ? [nums[0], 1, nums[1]] : nums;
+  if (incr === 0) throw new Error("seq: invalid Zero increment value: '0'");
+  const out: string[] = [];
+  // 用下标乘步长，别累加 —— 0.1 加十次不等于 1
+  for (let i = 0; ; i++) {
+    const v = first + i * incr;
+    if (incr > 0 ? v > last + 1e-12 : v < last - 1e-12) break;
+    if (out.length >= SEQ_MAX) throw new Error(`seq: more than ${SEQ_MAX} numbers`);
+    out.push(v.toFixed(decimals));
+  }
+  if (o.equalWidth) {
+    const w = Math.max(...out.map((s) => s.replace("-", "").length));
+    return out
+      .map((s) => (s.startsWith("-") ? "-" + s.slice(1).padStart(w, "0") : s.padStart(w, "0")))
+      .join(o.sep ?? "\n");
+  }
+  return out.join(o.sep ?? "\n");
+}
+
+/** Fisher–Yates。random 可注入，测试里给固定序列 */
+export function shuffle<T>(items: T[], random: () => number = Math.random): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const modpow = (b: bigint, e: bigint, m: bigint): bigint => {
+  let r = 1n;
+  b %= m;
+  for (; e > 0n; e >>= 1n, b = (b * b) % m) if (e & 1n) r = (r * b) % m;
+  return r;
+};
+
+/** Miller–Rabin。这组底数对 3.3e24 以下是确定性的，再往上是概率性的（错判率低于 4^-12） */
+function isPrime(n: bigint): boolean {
+  if (n < 2n) return false;
+  const bases = [2n, 3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n, 41n];
+  for (const p of bases) if (n % p === 0n) return n === p;
+  let d = n - 1n;
+  let s = 0;
+  while (!(d & 1n)) {
+    d >>= 1n;
+    s++;
+  }
+  outer: for (const a of bases) {
+    let x = modpow(a, d, n);
+    if (x === 1n || x === n - 1n) continue;
+    for (let i = 1; i < s; i++) {
+      x = (x * x) % n;
+      if (x === n - 1n) continue outer;
+    }
+    return false;
+  }
+  return true;
+}
+
+const gcd = (a: bigint, b: bigint): bigint => {
+  while (b) [a, b] = [b, a % b];
+  return a < 0n ? -a : a;
+};
+
+/** Pollard rho（Brent 的变体）找一个非平凡因子。n 必须是合数 */
+function rho(n: bigint): bigint {
+  if (!(n & 1n)) return 2n;
+  for (let c = 1n; ; c++) {
+    const f = (x: bigint) => (x * x + c) % n;
+    let x = 2n, y = 2n, d = 1n;
+    while (d === 1n) {
+      x = f(x);
+      y = f(f(y));
+      d = gcd(x - y, n);
+    }
+    if (d !== n) return d;
+  }
+}
+
+/** 质因数分解，从小到大。GNU factor 就是这个输出顺序 */
+export function factorize(n: bigint): bigint[] {
+  const out: bigint[] = [];
+  // 小因子先试除，rho 对它们反而慢
+  for (const p of [2n, 3n, 5n, 7n, 11n, 13n])
+    while (n % p === 0n) {
+      out.push(p);
+      n /= p;
+    }
+  const stack = n > 1n ? [n] : [];
+  while (stack.length) {
+    const m = stack.pop()!;
+    if (isPrime(m)) out.push(m);
+    else {
+      const d = rho(m);
+      stack.push(d, m / d);
+    }
+  }
+  return out.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}

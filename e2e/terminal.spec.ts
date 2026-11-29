@@ -77,6 +77,17 @@ test("管道真的串起来了", async ({ page }) => {
   await expect(last).toContainText("2 Tool");
 });
 
+test("seq、shuf、tac、rev、factor 都能接进管道", async ({ page }) => {
+  const { log } = await boot(page);
+  // 打乱再排回来，再倒过来取前三个：每一环都得真的把文本传下去
+  await run(page, "seq 10 | shuf | sort -n | tac | head -n 3");
+  await expect(log.locator(".line").last()).toHaveText("10\n9\n8");
+  await run(page, "whoami | rev");
+  await expect(log.locator(".line").last()).toHaveText("danmieh");
+  await run(page, "seq 6 6 | factor");
+  await expect(log.locator(".line").last()).toHaveText("6: 2 3");
+});
+
 test("cat 走网络取内容也能出结果", async ({ page }) => {
   const { log } = await boot(page);
   await run(page, "cat about.txt");
