@@ -1,138 +1,131 @@
-# mysite
+[![CI](https://github.com/HeimNad/mysite/actions/workflows/ci.yml/badge.svg)](https://github.com/HeimNad/mysite/actions/workflows/ci.yml)
 
-一个终端风格的个人网站。不是"看起来像终端的贴图"—— 管道、`cd`、Tab 补全、
-`man` page 都按 POSIX 的直觉真正工作。
+中文 · [English](README.en.md)
 
-**线上： [heimnad.com](https://heimnad.com)**
+mysite 是个人网站 [heimnad.com](https://heimnad.com) 的源代码。
+
+网站首页是一个在浏览器中运行的命令行界面，支持管道、Tab 补全、命令历史和 `man` 手册。文章可以在终端里用 `cat` 阅读，也可以在 `/posts` 下以网页形式阅读。
+
+基于 [Next.js](https://nextjs.org) 构建，部署在 [Vercel](https://vercel.com)。
+
+> [!IMPORTANT]
+> 本 README 只做基本介绍。修改内容、添加命令和软件包，请参阅 [docs/customizing.md](docs/customizing.md)。代码分层和设计决策，请参阅 [docs/architecture.md](docs/architecture.md)。
+
+# 目录
+- [工作原理](#工作原理)
+  - [命令](#命令)
+  - [文件系统](#文件系统)
+  - [软件包](#软件包)
+  - [文章](#文章)
+  - [语言](#语言)
+- [本地运行](#本地运行)
+  - [安装依赖](#安装依赖)
+  - [启动开发服务器](#启动开发服务器)
+  - [运行测试](#运行测试)
+- [自定义](#自定义)
+- [部署](#部署)
+- [问题反馈](#问题反馈)
+- [更新记录](#更新记录)
+- [许可](#许可)
+
+# 工作原理
+
+## 命令
+每条命令接收文本、返回文本，所以命令之间可以用 `|` 连接：
 
 ```
 heimnad@web:~$ cat skills.txt | grep Language | wc -l
-     3
+3
 ```
 
-同一份 `content/` 目录有两种呈现：终端里 `cat` 出来是 markdown 源码，
-浏览器里 `/posts/<slug>` 是排版好的文章页（代码高亮、OG 卡片、RSS）。
+> [!TIP]
+> 执行 `help` 查看所有命令，执行 `man <命令>` 查看某条命令的用法。
 
-界面中英双语，首次访问跟浏览器走，`lang en` / `lang zh` 切换并记住。
+## 文件系统
+`content/` 目录对应终端里的家目录 `~`。`/etc`、`/bin` 和 `/proc` 由代码生成，其中 `/proc` 显示的是访客自己设备的信息。
 
-*[English](#english) below.*
+> [!NOTE]
+> 文件系统是只读的。`vim` 可以编辑文件，但 `:w` 会报 `E45: 'readonly' option is set`。
 
-## 快速开始
+## 软件包
+`vim`、`htop` 和 `figlet` 需要先用 `apt` 安装：
+
+```
+heimnad@web:~$ figlet hi
+Command 'figlet' not found, but can be installed with:
+sudo apt install figlet
+```
+
+安装时会从 `/apt/pool/` 下载对应的文件。已安装的软件包记录在浏览器里，刷新后仍然有效。执行 `apt list` 查看全部软件包，`apt remove` 卸载。
+
+## 文章
+文章是 `content/posts/` 下的 markdown 文件。终端里 `cat` 显示源文件，`/posts/<slug>` 显示排版后的网页。RSS 地址是 `/feed.xml`。
+
+## 语言
+界面支持中文和英文。首次访问时跟随浏览器语言，之后可以用 `lang zh` 或 `lang en` 切换。
+
+# 本地运行
+
+## 安装依赖
+CI 使用 Node.js 24。克隆仓库后，在根目录执行：
 
 ```bash
 npm install
+```
+
+## 启动开发服务器
+
+```bash
 npm run dev
 ```
 
-打开 http://localhost:3000。`npm run dev` 会一直占着终端，其余命令另开一个窗口跑。
-
-手机上用局域网 IP 调试时，`next.config.ts` 里的 `allowedDevOrigins`
-已经放开了私有网段 —— 不放开的话 dev server 会拦掉所有 `/_next/*` 请求，
-页面只剩个不能输入的提示符。
-
-## 文档
-
-| | |
-|---|---|
-| **[docs/customizing.md](docs/customizing.md)** | 改成你自己的：内容、文章、加命令、加彩蛋 |
-| **[docs/architecture.md](docs/architecture.md)** | 为什么这么写，以及每个决定的代价 |
-
-最短路径：改 `lib/site/me.ts` 里的名字邮箱，把 `content/` 里的文字换成你的，
-`npm run avatar` 换头像。加一条命令是往 `lib/terminal/commands.ts` 加四行，
-`help`、`man`、Tab 补全、`/bin` 和管道会自动带上它。
-
-## 常用命令
-
-| 命令 | 作用 |
-|---|---|
-| `npm run dev` | 开发服务器，前台常驻 |
-| `npm test` | 类型检查 + 单元测试（`node --test` 原生跑 TS，没有测试框架） |
-| `npm run e2e` | Playwright，跑生产构建 |
-| `npm run build` | 生产构建 |
-| `npx eslint .` | lint，含跨运行时边界检查 |
-| `npm run avatar` | 从 `assets/avatar.jpg` 生成字符画、图标、OG 图 |
-
-## 项目地图
+输出中应包含：
 
 ```
-app/              只有 Next：路由、layout、页面装配、Route Handler
-components/       客户端 UI：终端本体 + 视觉组件
-lib/
-  terminal/       纯逻辑，浏览器和 Node 里都能跑
-  content/        只在服务端／构建期
-  site/           两边共用的配置（me.ts 就是这个）
-tests/            单元测试
-e2e/              Playwright
-content/          你的 markdown 和资料文本，独立于代码
+- Local:         http://localhost:3000
+✓ Ready in 252ms
 ```
 
-`lib/terminal` 和 `lib/site` 是**跨运行时的纯逻辑**，`lib/content` 只在服务端用。
-前两者不许依赖 React、Next、`node:*` 或浏览器全局，**这条边界由 eslint 强制**。
+> [!TIP]
+> 手机和电脑在同一局域网时，可以用输出中 `Network` 一行的地址访问。
 
-## 部署
+## 运行测试
+开发服务器会占用当前终端，以下命令请在另一个终端执行：
 
-静态导出即可，任何静态托管都能跑。上线后记得设环境变量，否则 sitemap / RSS / OG
-里的链接会指向 localhost：
+```bash
+npm test          # 类型检查和单元测试
+npm run e2e       # Playwright 测试，会先执行生产构建
+npx eslint .
+```
+
+# 自定义
+名字、邮箱和 GitHub 地址在 `lib/site/me.ts` 中修改。终端里的文件和文章放在 `content/` 中。
+
+部分内容由脚本生成，修改后需要重新执行：
+
+```bash
+npm run avatar    # 替换 assets/avatar.jpg 之后
+npm run github    # 重新获取 GitHub 资料和提交记录
+npm run apt       # 修改 vim 或 htop 的代码之后
+```
+
+添加命令和软件包的方法，请参阅 [docs/customizing.md](docs/customizing.md)。
+
+# 部署
+部署时需要设置环境变量：
 
 ```
 NEXT_PUBLIC_SITE_URL=https://你的域名
 ```
 
-## 许可
+> [!WARNING]
+> 不设置的话，sitemap、RSS 和 OG 图中的链接会指向 `localhost`。
 
-代码随便用。`content/` 里的文字和 `assets/` 里的头像是我的，别拿去用。
+# 问题反馈
+请在 [Issues](https://github.com/HeimNad/mysite/issues) 中提交。
 
----
+# 更新记录
+请参阅 [提交历史](https://github.com/HeimNad/mysite/commits/main)。在网站上执行 `git log` 也能看到同样的记录。
 
-## English
-
-A terminal-styled personal site — and not a picture of a terminal. Pipes work,
-`cd` works, Tab completes paths, and every command has a real man page.
-
-**Live at [heimnad.com](https://heimnad.com)**
-
-```
-heimnad@web:~$ cat skills.txt | grep Language | wc -l
-     3
-```
-
-The same `content/` directory has two faces: in the terminal `cat` shows you the
-markdown source, while `/posts/<slug>` serves a typeset page with syntax
-highlighting, an OG card and an RSS entry.
-
-The interface is bilingual and follows your browser on the first visit; `lang en`
-and `lang zh` switch it, and the choice is remembered. Articles are in Chinese
-only for now, and translation is opt-in per file.
-
-### Getting started
-
-```bash
-npm install
-npm run dev
-```
-
-Then open http://localhost:3000. `npm run dev` holds the terminal, so run
-anything else in a second window: `npm test`, `npm run e2e`, `npm run build`,
-`npm run avatar`.
-
-### Making it yours
-
-Edit `lib/site/me.ts` for your name and email, replace the prose in `content/`,
-and run `npm run avatar` after swapping `assets/avatar.jpg`. Adding a command is
-four lines in `lib/terminal/commands.ts` — `help`, `man`, Tab completion, `/bin`
-and pipes all pick it up on their own.
-
-`lib/terminal` and `lib/site` are cross-runtime pure logic — no React, no Next,
-no `node:`, no browser globals, and eslint enforces that. `lib/content` runs only
-at build time.
-
-The guides are in Chinese: [customizing](docs/customizing.md) covers making it
-yours, [architecture](docs/architecture.md) covers why it is built this way.
-Keeping one language complete rather than two half-synchronised is deliberate:
-this file drifted once already.
-
-Set `NEXT_PUBLIC_SITE_URL` when you deploy, or the sitemap, RSS and OG links will
-point at localhost.
-
-The code is free to reuse. The prose in `content/` and the avatar in `assets/`
-are mine — please don't.
+# 许可
+`content/` 和 `assets/` 中的文字和图片归作者所有，使用前需要征得作者同意。其余代码可以自由使用。
