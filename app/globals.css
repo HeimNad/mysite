@@ -81,9 +81,12 @@ pre { font: inherit; }
 }
 
 .neofetch { display: flex; gap: 2rem; flex-wrap: wrap; align-items: center; margin: 0.5rem 0; }
-.neofetch .art { font-size: 11px; line-height: 1.1; }
-/* 字符画和长 URL 都不能把页面撑横，各自滚 */
+/* 长 URL 不能把页面撑横，信息栏自己横向滚 */
 .neofetch pre { overflow-x: auto; max-width: 100%; }
+/* 字符画固定 40 列（264px），320px 宽的手机也放得下，不用滚。
+   overflow-x: auto 会把 y 也连带算成 auto，而 line-height 1.1 下最后一行字形
+   超出 1–2px，字符画就成了一个能单独上下滚的框 */
+.neofetch .art { font-size: 11px; line-height: 1.1; overflow: visible; }
 
 /* ---------- 移动端 ---------- */
 @media (max-width: 640px) {

@@ -46,6 +46,15 @@ test("登录横幅不该把 neofetch 一起糊出来", async ({ page }) => {
   await expect(log).not.toContainText("GitHub:"); // neofetch 的字段，登录时不该出现
 });
 
+test("neofetch 的字符画跟着页面走，不是一个能单独滚的框", async ({ page }) => {
+  const { log } = await boot(page);
+  await run(page, "neofetch");
+  await expect(log).toContainText("GitHub:");
+  // 曾经的 bug：overflow-x: auto 把 y 也带成 auto，字形超出 1–2px 就能上下滚
+  const art = page.locator(".neofetch .art").last();
+  expect(await art.evaluate((e) => getComputedStyle(e).overflowY)).toBe("visible");
+});
+
 test("敲命令有输出，且输出和提示符都留在视口里", async ({ page }) => {
   const { log, input } = await boot(page);
   await run(page, "whoami");
