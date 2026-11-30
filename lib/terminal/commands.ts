@@ -6,6 +6,7 @@ import { LANGS, pick, type Lang, type Msg } from "../site/i18n.ts";
 import { displayWidth, padCols } from "./text.ts";
 import { aptSize, PACKAGES } from "./packages.ts";
 import { aptMoo } from "./moo.ts";
+import { fortune } from "./fortune.ts";
 import { getFont, renderFiglet } from "./figlet.ts";
 import { INIT_PID, psTable, type Proc } from "./procs.ts";
 import { dfTable, freeTable, unameLine, type Machine } from "./procfs.ts";
@@ -733,6 +734,43 @@ export const COMMANDS: Record<string, Cmd> = {
     },
     run(args, _stdin, ctx) {
       return (ctx.mod("make") as typeof import("./make.ts")).make(args, ctx.lang);
+    },
+  },
+
+  cowsay: {
+    desc: { zh: "让一头牛替你说话", en: "configurable speaking cow" },
+    usage: { zh: "cowsay [-bdgpstwy] [-e 眼睛] [-f 动物] [-l] [-n] [-T 舌头] [-W 列宽] [文字]", en: "cowsay [-bdgpstwy] [-e eyes] [-f cowfile] [-l] [-n] [-T tongue] [-W wrapcolumn] [message]" },
+    pkg: "cowsay",
+    man: {
+      zh: "没给文字就读标准输入，所以 fortune | cowsay 是成立的。\n-l 列出所有动物，-f tux 换成企鹅。-d 死了，-b 博格人，-y 年轻，-e 自己定眼睛。",
+      en: "With no message, reads standard input, so fortune | cowsay works.\n-l lists the cows, -f tux picks the penguin. -d is dead, -b borg, -y young,\n-e sets the eyes yourself.",
+    },
+    run(args, stdin, ctx) {
+      return (ctx.mod("cowsay") as typeof import("./cowsay.ts")).cowsay(args, stdin);
+    },
+  },
+  cowthink: {
+    desc: { zh: "让一头牛替你想", en: "configurable thinking cow" },
+    usage: { zh: "cowthink [选项同 cowsay] [文字]", en: "cowthink [same options as cowsay] [message]" },
+    pkg: "cowsay",
+    man: {
+      zh: "和 cowsay 一样，只是气泡换成了想法泡泡。同一个包里的另一个名字。",
+      en: "Same as cowsay, but with a thought bubble. Another name in the same package.",
+    },
+    run(args, stdin, ctx) {
+      return (ctx.mod("cowsay") as typeof import("./cowsay.ts")).cowsay(args, stdin, true);
+    },
+  },
+  fortune: {
+    desc: { zh: "随机给你一句格言", en: "print a random, hopefully interesting, adage" },
+    usage: { zh: "fortune [-cefls] [-n 长度]", en: "fortune [-cefls] [-n length]" },
+    pkg: "fortune-mod",
+    man: {
+      zh: "格言来自 fortunes、literature、riddles 三个文件，都是英文。\n-s 只要短的（160 个字符以内），-l 只要长的，-c 顺便说是哪个文件，-f 列出文件和概率。",
+      en: "Adages come from three files: fortunes, literature and riddles.\n-s keeps short ones (160 characters or fewer), -l long ones,\n-c names the file it came from, -f lists the files and their odds.",
+    },
+    run(args, _stdin, ctx) {
+      return fortune(args, JSON.parse(ctx.pkgs.get("fortune-mod")!) as Record<string, string>);
     },
   },
 

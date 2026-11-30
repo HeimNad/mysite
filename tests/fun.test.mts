@@ -7,6 +7,9 @@ import { factorize, revText, seqNums, shuffle, tacText } from "../lib/terminal/t
 import { calMonth, calYear, monthDays } from "../lib/terminal/cal.ts";
 import { ddate } from "../lib/terminal/ddate.ts";
 import { aptMoo } from "../lib/terminal/moo.ts";
+import { cowsay } from "../lib/terminal/cowsay.ts";
+import { cookies, fortune } from "../lib/terminal/fortune.ts";
+import { readFile } from "node:fs/promises";
 import { at, ctxOf, ROOT } from "./fixtures.mts";
 
 const run = (cmd: string, lang: "zh" | "en" = "en") => execute(cmd, ctxOf(ROOT, at(), [], lang));
@@ -223,4 +226,91 @@ test("make 要先装；装了之后 make love 没有规则", async () => {
 test("sudo 的拒绝照 1.9.15：没有\"此事将被报告\"", async () => {
   assert.equal((await run("sudo ls")).error, "heimnad is not in the sudoers file.");
   assert.equal((await run("sudo ls", "zh")).error, "heimnad 未出现在 sudoers 文件中。");
+});
+
+// ---------- cowsay / fortune ----------
+
+const withPkg = (name: string, body: string, lang: "zh" | "en" = "en") =>
+  ctxOf(ROOT, at(), [], lang, new Map([[name, body]]));
+
+test("cowsay 的默认牛和真 cowsay 一模一样", () => {
+  assert.equal(
+    cowsay(["hello"], null),
+    [
+      " _______",
+      "< hello >",
+      " -------",
+      "        \\   ^__^",
+      "         \\  (oo)\\_______",
+      "            (__)\\       )\\/\\",
+      "                ||----w |",
+      "                ||     ||",
+    ].join("\n")
+  );
+});
+
+test("cowsay 多行用 / | \\ 框，折到 39 个字符，按显示宽度补齐", () => {
+  const out = cowsay(["The quick brown fox jumps over the lazy dog and keeps on running"], null).split("\n");
+  // 前一行正好 39 个字符，放得下
+  assert.equal(out[1], "/ The quick brown fox jumps over the lazy \\");
+  assert.equal(out[2], "\\ dog and keeps on running                /");
+  // 中文一个字占两格：气泡宽度按显示宽度算
+  assert.equal(cowsay(["你好"], null).split("\n").slice(0, 3).join("\n"), " ______\n< 你好 >\n ------");
+});
+
+test("cowthink 用圆括号，牛头上冒 o", () => {
+  const out = cowsay(["hmm"], null, true).split("\n");
+  assert.equal(out[1], "( hmm )");
+  assert.equal(out[3], "        o   ^__^");
+});
+
+test("cowsay 的选项：-d 死掉，-e 自定眼睛，-f 换动物，-l 列出 47 头", () => {
+  assert.match(cowsay(["-d", "x"], null), /\(xx\)\\_______\n {12}\(__\)\\ {7}\)\\\/\\\n {13}U /);
+  assert.match(cowsay(["-e", "^^", "x"], null), /\(\^\^\)/);
+  assert.match(cowsay(["-f", "tux", "x"], null), /\|o_o \|/);
+  const list = cowsay(["-l"], null).split("\n");
+  assert.equal(list[0], "Cow files in /usr/share/cowsay/cows:");
+  assert.equal(list.slice(1).join(" ").trim().split(/\s+/).length, 47);
+  assert.throws(() => cowsay(["-f", "nope", "x"], null), /cowsay: Could not find nope cowfile!/);
+});
+
+test("cowsay 的牛是 Perl heredoc：three-eyes 先跑两行代码，calvin 被 $. 吞掉一行", () => {
+  // $extra = chop($eyes); $eyes .= ($extra x 2);  于是 oo 变成 ooo
+  assert.match(cowsay(["-f", "three-eyes", "x"], null), /\(ooo\)/);
+  // 原文是 "@9@mmBmmmmmQM$" 换行再 "..MMMMMMMMMMMQzna,"：@ 开头的被当成空数组，
+  // 行尾的 $ 越过换行和空格把下一行的第一个 . 读成了特殊变量 $.
+  const calvin = cowsay(["-f", "calvin", "x"], null);
+  assert.ok(calvin.includes("\n             .MMMMMMMMMMMQzna,\n"));
+  assert.ok(!calvin.includes("@9"));
+});
+
+test("cowsay 要先装，装了能接管道", async () => {
+  assert.match((await run("cowsay hi")).error!, /sudo apt install cowsay/);
+  const ctx = withPkg("cowsay", "3.03+dfsg2-8");
+  assert.match((await execute("whoami | cowsay", ctx)).output as string, /< heimnad >/);
+  assert.match((await execute("cowthink -y hi", ctx)).output as string, /\(\.\.\)/);
+});
+
+const FILES = { fortunes: "one\n%\ntwo two\n%\n", riddles: "Q: why?\nA: because\n%\n" };
+
+test("fortune 按条数加权挑文件，-c 说出处，-f 列出概率", () => {
+  // random 依次返回 0（挑第一个文件）和 0.99（挑最后一条）
+  const seq = (...xs: number[]) => () => xs.shift()!;
+  assert.equal(fortune([], FILES, seq(0, 0.99)), "two two");
+  assert.equal(fortune(["-c"], FILES, seq(0.99, 0)), "(riddles)\n%\nQ: why?\nA: because");
+  assert.equal(fortune(["-f"], FILES), "100.00% /usr/share/games/fortunes\n    66.67% fortunes\n    33.33% riddles");
+  // 长度按字节算，连末尾的换行：one 是 4
+  assert.equal(fortune(["-s", "-n", "4"], FILES, seq(0, 0)), "one", "-n 4 时只有 one 够短");
+  assert.throws(() => fortune(["-s", "-n", "1"], FILES), /No fortunes found/);
+});
+
+test("fortune 用的是真实的 fortunes-min 数据", async () => {
+  const data = await readFile("public/apt/pool/universe/f/fortune-mod/fortunes-min_1.99.1-7.3build1.json", "utf8");
+  const files = JSON.parse(data) as Record<string, string>;
+  assert.deepEqual(Object.keys(files).sort(), ["fortunes", "literature", "riddles"]);
+  assert.deepEqual([cookies(files.fortunes).length, cookies(files.literature).length, cookies(files.riddles).length], [431, 262, 128]);
+  const ctx = withPkg("fortune-mod", data);
+  const out = (await execute("fortune -c | head -n 1", ctx)).output as string;
+  assert.match(out, /^\((fortunes|literature|riddles)\)$/);
+  assert.match((await execute("fortune | cowsay", { ...ctx, pkgs: new Map([...ctx.pkgs, ["cowsay", "x"]]) })).output as string, /\^__\^/);
 });

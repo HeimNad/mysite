@@ -67,6 +67,20 @@ export const PACKAGES: Record<string, Pkg> = {
     installedSize: 404_000,
     desc: { zh: "控制编译过程的工具", en: "utility for directing compilation" },
   },
+  cowsay: {
+    version: "3.03+dfsg2-8",
+    path: "/apt/pool/universe/c/cowsay/cowsay_3.03+dfsg2-8.js",
+    entry: "lib/terminal/cowsay.ts",
+    installedSize: 91_000,
+    desc: { zh: "会说话的牛，可以换成别的动物", en: "configurable talking cow" },
+  },
+  // 真 apt 会把 fortunes-min 当依赖一起装；这里不做依赖，两个包合成一个，大小相加（110 + 140 kB）
+  "fortune-mod": {
+    version: "1:1.99.1-7.3build1",
+    path: "/apt/pool/universe/f/fortune-mod/fortunes-min_1.99.1-7.3build1.json",
+    installedSize: 250_000,
+    desc: { zh: "随机给你一句格言", en: "provides fortune cookies on demand" },
+  },
 };
 
 /** apt 的字节数格式：30740 → "30.7 kB"，和 apt 一样用 kB 不是 KiB */

@@ -885,6 +885,16 @@ test("apt moo 出牛，make love 要先装 make", async ({ page }) => {
   await expect(log.locator(".err").last()).toHaveText("make: *** 没有规则可制作目标“love”。 停止。");
 });
 
+test("fortune | cowsay：两个包都装上，格言从牛嘴里出来", async ({ page }) => {
+  const { log } = await boot(page);
+  await install(page, "cowsay");
+  await install(page, "fortune-mod");
+  await run(page, "fortune | cowsay -f tux");
+  const out = log.locator(".line").last();
+  await expect(out).toContainText("|o_o |");
+  await expect(out).toContainText(" ___"); // 气泡的上边
+});
+
 test("草稿在生产构建里连终端也看不见", async ({ page }) => {
   const { log } = await boot(page);
   await run(page, "ls posts");
