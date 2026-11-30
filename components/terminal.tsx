@@ -9,7 +9,7 @@ import { visibleCommands, type Ctx, type PostMeta } from "@/lib/terminal/command
 import { PACKAGES } from "@/lib/terminal/packages";
 import { loginDate } from "@/lib/terminal/command-utils";
 import { LANG_KEY, THEME_KEY } from "@/app/preferences";
-import { HtopScreen, linkify, ModeKeys, renderVisual, VimScreen, type ProcTable } from "@/components/terminal-visuals";
+import { HtopScreen, linkify, MatrixScreen, ModeKeys, renderVisual, VimScreen, type ProcTable } from "@/components/terminal-visuals";
 import { INIT_PID, type Proc } from "@/lib/terminal/procs";
 import { PROC_FILES, PROC_TREE, type Machine } from "@/lib/terminal/procfs";
 import { openPager, pagerKey, pagerView, type Pager } from "@/lib/terminal/pager";
@@ -17,6 +17,7 @@ import { expandHistory, searchBack } from "@/lib/terminal/history";
 // 只要类型：值从动态 import 来，静态引用会把整个模块拽回主包
 import type { Vim } from "@/lib/terminal/vim";
 import type { HtopState } from "@/lib/terminal/htop";
+import type { Matrix } from "@/lib/terminal/cmatrix";
 import { detectLang, type Lang } from "@/lib/site/i18n";
 import { execute } from "@/lib/terminal/shell";
 import { ME, SHELL_NAME } from "@/lib/site/me";
@@ -32,6 +33,8 @@ type Mods = {
   ddate: typeof import("@/lib/terminal/ddate");
   make: typeof import("@/lib/terminal/make");
   cowsay: typeof import("@/lib/terminal/cowsay");
+  lolcat: typeof import("@/lib/terminal/lolcat");
+  cmatrix: typeof import("@/lib/terminal/cmatrix");
 };
 
 /** 模式按键栏上的键。桌面端有物理键盘，这些只在窄屏出现 */
@@ -43,6 +46,9 @@ const VIM_KEYS = [
   { label: "↑", key: "ArrowUp" },
   { label: "→", key: "ArrowRight" },
 ];
+/** cmatrix 只需要一个退出键 —— 触屏没有键盘，不给按钮就只能刷新页面 */
+const MATRIX_KEYS = [{ label: "q", key: "q" }];
+
 const PAGER_KEYS = [
   { label: "q", key: "q" },
   { label: "/", key: "/" },
@@ -91,6 +97,8 @@ export default function Terminal({
   const [vim, setVim] = useState<Vim | null>(null);
   // htop 开着时的选中行。null 表示没开
   const [htop, setHtop] = useState<HtopState | null>(null);
+  // cmatrix 开着时的整屏状态。null 表示没开
+  const [matrix, setMatrix] = useState<Matrix | null>(null);
   // htop 每一拍的快照。渲染期不该读 performance.now() / navigator，
   // 所以进程、机器参数和延迟都在定时器里量好放进 state
   // apt 装进来的模块，键是包名。命令被 pkg 门禁挡着，所以有 vim/htop 状态时它们必然已加载
@@ -235,6 +243,16 @@ export default function Terminal({
    * 一屏放得下多少行。按真实窗口高度和真实行高算 —— 写死 24 行的话，
    * 手机上会溢出、大屏上会浪费
    */
+  /** 一行放得下多少个字符。拿终端的真实字体量一个字宽 */
+  function viewportCols(): number {
+    const el = screenRef.current;
+    const g = el ? document.createElement("canvas").getContext("2d") : null;
+    if (!el || !g) return 80;
+    g.font = getComputedStyle(el).font;
+    const w = g.measureText("M").width;
+    return w > 0 ? Math.floor(el.clientWidth / w) : 80;
+  }
+
   function viewportRows(): number {
     const el = screenRef.current;
     const lineHeight = el ? parseFloat(getComputedStyle(el).lineHeight) : 0;
@@ -403,6 +421,8 @@ export default function Terminal({
         return performance.now() - t0;
       },
       mod: (name) => (mods.current as Record<string, unknown>)[name],
+      // 整屏程序没有状态行和提示符，所以比 viewportRows 多两行
+      matrix: (opts) => setMatrix(mods.current.cmatrix!.openMatrix(viewportRows() + 2, viewportCols(), opts)),
       monitor: () => {
         setSnap(null); // 清掉上一次的，别让旧进程表闪一下
         setHtop({ selected: 0 });
@@ -543,6 +563,13 @@ export default function Terminal({
     // 输入法组合期间这些键都归输入法：回车是选词不是执行，↑↓ 是翻候选词不是翻历史。
     // 不挡的话中文用户按回车会把半截拼音当命令跑掉
     if (e.nativeEvent.isComposing) return;
+
+    // cmatrix 开着时键盘归它。Ctrl+C 就是 SIGINT，原版收到就退出
+    if (matrix) {
+      e.preventDefault();
+      setMatrix(mods.current.cmatrix!.matrixKey(matrix, e.key, e.ctrlKey));
+      return;
+    }
 
     // htop 开着时键盘归它
     if (htop) {
@@ -815,6 +842,28 @@ export default function Terminal({
     return () => clearTimeout(timer);
   }, [htop]);
 
+  /**
+   * cmatrix 的帧。间隔是 -u 那一档乘 10ms（原版的 napms(update * 10)），0 档按 16ms 算，
+   * 再快浏览器也画不出来。减少动态效果时算几十帧然后停住，q 照样能退
+   */
+  const matrixOn = matrix !== null;
+  const matrixDelay = matrix ? Math.max(16, matrix.opts.update * 10) : 0;
+  useEffect(() => {
+    if (!matrixOn) return;
+    const cm = mods.current.cmatrix!;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      const t = setTimeout(() => setMatrix((m) => {
+        if (!m) return m;
+        let next = m;
+        for (let i = 0; i < 40; i++) next = cm.matrixStep(next);
+        return next;
+      }), 0);
+      return () => clearTimeout(t);
+    }
+    const id = setInterval(() => setMatrix((m) => (m ? cm.matrixStep(m) : m)), matrixDelay);
+    return () => clearInterval(id);
+  }, [matrixOn, matrixDelay]);
+
   useEffect(() => {
     // block:"end" —— 内容装得下时什么都不做，装不下才把底部拉到视口底部。
     // 默认的 block:"start" 会把提示符顶到屏幕上方，把已有输出推出视口
@@ -842,7 +891,7 @@ export default function Terminal({
         aria-live="polite"
         aria-atomic="false"
         ref={screenRef}
-        hidden={!!(vim || pager || htop)}
+        hidden={!!(vim || pager || htop || matrix)}
       >
         {lines}
       </div>
@@ -857,6 +906,17 @@ export default function Terminal({
             user: ME.user,
             rows: viewportRows(),
           })}
+        />
+      )}
+      {matrix && mods.current.cmatrix && <MatrixScreen rows={mods.current.cmatrix.matrixView(matrix)} />}
+      {matrix && (
+        <ModeKeys
+          keys={MATRIX_KEYS}
+          label={lang === "zh" ? "模式按键" : "mode keys"}
+          onKey={(k) => {
+            setMatrix(mods.current.cmatrix!.matrixKey(matrix, k));
+            inputRef.current?.focus();
+          }}
         />
       )}
       {vim && mods.current.vim && (
@@ -881,7 +941,7 @@ export default function Terminal({
       )}
       {/* less 开着时提示符看不见，但输入框必须留在可聚焦状态 ——
           用 hidden 属性会让它收不到任何按键，less 就成了摆设 */}
-      <div className={"input-line" + (pager || vim || htop ? " captured" : "")}>
+      <div className={"input-line" + (pager || vim || htop || matrix ? " captured" : "")}>
         {/* 搜索态下提示符换成 bash 那句，输入框就嵌在反引号中间 */}
         <span className="prompt">
           {rsearch ? "(reverse-i-search)`" : prompt}

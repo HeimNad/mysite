@@ -10,6 +10,8 @@ import { aptMoo } from "../lib/terminal/moo.ts";
 import { cowsay } from "../lib/terminal/cowsay.ts";
 import { cookies, fortune } from "../lib/terminal/fortune.ts";
 import { readFile } from "node:fs/promises";
+import { paint, rainbow } from "../lib/terminal/lolcat.ts";
+import { matrixKey, matrixStep, matrixView, openMatrix, parseCmatrix, type MatrixOpts } from "../lib/terminal/cmatrix.ts";
 import { at, ctxOf, ROOT } from "./fixtures.mts";
 
 const run = (cmd: string, lang: "zh" | "en" = "en") => execute(cmd, ctxOf(ROOT, at(), [], lang));
@@ -313,4 +315,76 @@ test("fortune 用的是真实的 fortunes-min 数据", async () => {
   const out = (await execute("fortune -c | head -n 1", ctx)).output as string;
   assert.match(out, /^\((fortunes|literature|riddles)\)$/);
   assert.match((await execute("fortune | cowsay", { ...ctx, pkgs: new Map([...ctx.pkgs, ["cowsay", "x"]]) })).output as string, /\^__\^/);
+});
+
+// ---------- lolcat / cmatrix ----------
+
+test("lolcat 的颜色是三条错开 120° 的正弦波，小数截掉", () => {
+  // i = 0：sin(0)=0 → 128；sin(2π/3)≈0.866 → 237.98 截成 237；sin(4π/3)≈-0.866 → 18.0 截成 18
+  assert.equal(rainbow(0.1, 0), "#80ED12");
+  const p = paint("ab\nc", { spread: 3, freq: 0.1, seed: 0, animate: false, duration: 12, speed: 20, invert: false, force: false }, 10);
+  assert.deepEqual(p.lines, ["ab", "c"]);
+  // 每读一行 os 加 1：第一行从 11 起，第二行从 12 起；同一行里每个字往后挪 1/spread
+  assert.deepEqual(p.frames[0][0], [rainbow(0.1, 11), rainbow(0.1, 11 + 1 / 3)]);
+  assert.deepEqual(p.frames[1][0], [rainbow(0.1, 12)]);
+});
+
+test("lolcat -a 每行刷 duration 帧，tab 换成 8 个空格", () => {
+  const o = { spread: 3, freq: 0.1, seed: 0, animate: true, duration: 4, speed: 20, invert: false, force: false };
+  const p = paint("x\ty", o, 0);
+  assert.equal(p.lines[0], "x        y");
+  assert.equal(p.frames[0].length, 4);
+  // 第 k 帧的相位多加 k 个 spread
+  assert.equal(p.frames[0][3][0], rainbow(0.1, 1 + 4 * 3));
+});
+
+test("lolcat 接在管道中间不上色，最后一环才出彩虹", async () => {
+  const ctx = ctxOf(ROOT, at(), [], "en", new Map([["lolcat", "100.0.1-3"]]));
+  assert.equal((await execute("echo hi | lolcat | cat", ctx)).output, "hi");
+  const v = (await execute("echo hi | lolcat", ctx)).output as { render: string; lines: string[] };
+  assert.equal(v.render, "lolcat");
+  assert.deepEqual(v.lines, ["hi"]);
+  assert.equal((await execute("lolcat -v", ctx)).output, "lolcat 100.0.1 (c)2011 moe@busyloop.net");
+  assert.match((await execute("lolcat -x", ctx)).error!, /^Error: unknown argument '-x'\.\nTry --help for help\.$/);
+  // 帮助页也是一段彩虹，左列按 optimist 的算法补齐
+  const help = (await execute("lolcat -h", ctx)).output as { lines: string[] };
+  assert.ok(help.lines.includes("  -d, --duration=<i>    Animation duration (default: 12)"));
+  assert.ok(help.lines.includes("  -a, --animate         Enable psychedelics"));
+});
+
+test("cmatrix 的参数、按键和每一帧", async () => {
+  assert.match((parseCmatrix(["-V"]) as { text: string }).text, /CMatrix version 2\.0 \(compiled 11:42:14, Sep  8 2023\)/);
+  assert.match((parseCmatrix(["-h"]) as { text: string }).text, /^ Usage: cmatrix -\[abBcfhlsmVx\]/);
+  assert.throws(() => parseCmatrix(["-C", "pink"]), /Invalid color selection/);
+  const { opts } = parseCmatrix(["-B", "-u", "2", "-C", "red"]) as { opts: MatrixOpts };
+  assert.deepEqual([opts.bold, opts.update, opts.color], [2, 2, "red"]);
+
+  // 固定随机数，跑一阵之后：只有偶数列有字，每列最多一个头，头都是白的
+  let seed = 1;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let m = openMatrix(20, 30, (parseCmatrix([]) as { opts: MatrixOpts }).opts, random);
+  for (let i = 0; i < 60; i++) m = matrixStep(m, random);
+  const rows = matrixView(m, random);
+  assert.equal(rows.length, 20);
+  for (const runs of rows) assert.equal(runs.reduce((n, r) => n + [...r.text].length, 0), 30, "每行正好 30 列");
+  assert.ok(rows.some((runs) => runs.some((r) => r.color === "white")), "得有头");
+  assert.ok(rows.some((runs) => runs.some((r) => r.color === "green")), "得有拖尾");
+  for (let j = 1; j < 30; j += 2) for (let i = 0; i <= 20; i++) assert.equal(m.cells[i][j].val, -1, "奇数列不画");
+
+  assert.equal(matrixKey(m, "q"), null);
+  assert.equal(matrixKey(m, "c", true), null, "Ctrl+C 退出");
+  assert.equal(matrixKey(m, "7")!.opts.update, 7);
+  assert.equal(matrixKey(m, "!")!.opts.color, "red");
+  assert.equal(matrixKey({ ...m, opts: { ...m.opts, screensaver: true } }, "x"), null, "-s 任意键退出");
+});
+
+test("cmatrix 要先装，装了之后交给整屏", async () => {
+  assert.match((await run("cmatrix")).error!, /sudo apt install cmatrix/);
+  const matrices: unknown[] = [];
+  const ctx = {
+    ...ctxOf(ROOT, at(), [], "en", new Map([["cmatrix", "2.0-6"]])),
+    matrix: (o: MatrixOpts) => void matrices.push(o),
+  };
+  assert.equal((await execute("cmatrix -C blue", ctx)).output, undefined);
+  assert.equal((matrices[0] as MatrixOpts).color, "blue");
 });

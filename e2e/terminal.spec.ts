@@ -895,6 +895,28 @@ test("fortune | cowsay：两个包都装上，格言从牛嘴里出来", async (
   await expect(out).toContainText(" ___"); // 气泡的上边
 });
 
+test("lolcat 上色，cmatrix 整屏接管，q 退出后原样恢复", async ({ page }) => {
+  const { log, input } = await boot(page);
+  await install(page, "lolcat");
+  await run(page, "whoami | lolcat");
+  const spans = log.locator(".lolcat").last().locator("span");
+  await expect(spans).toHaveCount("heimnad".length);
+  // 每个字都有自己的颜色，相邻的不一样
+  const colors = await spans.evaluateAll((els) => els.map((e) => (e as HTMLElement).style.color));
+  expect(new Set(colors).size).toBeGreaterThan(1);
+
+  await install(page, "cmatrix");
+  await run(page, "cmatrix");
+  await expect(page.locator(".matrix")).toBeVisible();
+  await expect(log, "整屏程序开着时看不到历史").toBeHidden();
+  // 跑几帧之后屏幕上得有字
+  await expect(page.locator(".matrix .m-green").first()).toBeVisible();
+  await input.press("q");
+  await expect(page.locator(".matrix")).toBeHidden();
+  await expect(log).toBeVisible();
+  await expect(input).toBeFocused();
+});
+
 test("草稿在生产构建里连终端也看不见", async ({ page }) => {
   const { log } = await boot(page);
   await run(page, "ls posts");

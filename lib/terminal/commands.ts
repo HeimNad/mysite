@@ -7,6 +7,7 @@ import { displayWidth, padCols } from "./text.ts";
 import { aptSize, PACKAGES } from "./packages.ts";
 import { aptMoo } from "./moo.ts";
 import { fortune } from "./fortune.ts";
+import type { MatrixOpts } from "./cmatrix.ts";
 import { getFont, renderFiglet } from "./figlet.ts";
 import { INIT_PID, psTable, type Proc } from "./procs.ts";
 import { dfTable, freeTable, unameLine, type Machine } from "./procfs.ts";
@@ -44,7 +45,9 @@ import {
 export type Visual =
   | { render: "neofetch"; info: string[] }
   | { render: "sl" }
-  | { render: "donut" };
+  | { render: "donut" }
+  /** lolcat：每行的字符和每一帧的颜色，只有 -a 时才有多帧 */
+  | { render: "lolcat"; lines: string[]; frames: string[][][]; invert: boolean; fps: number };
 
 /** 文章元数据。故意不含 body —— 正文按需从 /api/fs 取，别传两份 */
 export type PostMeta = {
@@ -114,6 +117,8 @@ export type Ctx = {
    * 模块必然已加载。用的时候配 typeof import 断言类型 —— 静态 import 会把它拽回主包
    */
   mod: (name: string) => unknown;
+  /** 打开 cmatrix。整屏接管，键盘归它，直到 q 或 Ctrl+C */
+  matrix: (opts: MatrixOpts) => void;
 };
 
 /**
@@ -771,6 +776,46 @@ export const COMMANDS: Record<string, Cmd> = {
     },
     run(args, _stdin, ctx) {
       return fortune(args, JSON.parse(ctx.pkgs.get("fortune-mod")!) as Record<string, string>);
+    },
+  },
+
+  lolcat: {
+    desc: { zh: "彩虹色的 cat", en: "concatenate files and print them in rainbow colors" },
+    usage: { zh: "lolcat [-a] [-p 间距] [-F 频率] [-S 种子] [文件...]", en: "lolcat [-a] [-p spread] [-F freq] [-S seed] [file...]" },
+    pkg: "lolcat",
+    man: {
+      zh: "没给文件就读标准输入，所以 fortune | lolcat 是成立的。\n-a 一行一行地闪，-p 彩虹拉宽，-F 颜色变得更快，-S 固定颜色的起点。\n接在管道中间时不上色，原样往下传 —— 原版看的是输出是不是终端。",
+      en: "With no file, reads standard input, so fortune | lolcat works.\n-a animates line by line, -p widens the rainbow, -F speeds up the colors,\n-S fixes where the colors start. In the middle of a pipe it passes text\nthrough uncolored, because the original checks whether stdout is a tty.",
+    },
+    async run(args, stdin, ctx) {
+      const lol = ctx.mod("lolcat") as typeof import("./lolcat.ts");
+      const parsed = lol.parseLolcat(args);
+      if (parsed.kind === "text") return parsed.text;
+      if (parsed.kind === "help") {
+        if (ctx.piped) return parsed.text;
+        return { render: "lolcat", ...lol.paint(parsed.text, parsed.opts, parsed.opts.seed), invert: false, fps: 20 };
+      }
+      const { opts, files } = parsed;
+      const named = files.filter((f) => f !== "-");
+      const text = named.length ? await readInput(named, stdin, ctx, "lolcat") : (stdin ?? "");
+      // 原版：输出不是终端就原样复制。-f 会强行上色，但那样下游拿到的是转义序列，这里的终端不解析它
+      if (ctx.piped) return text;
+      const seed = opts.seed === 0 ? Math.floor(Math.random() * 256) : opts.seed;
+      return { render: "lolcat", ...lol.paint(text, opts, seed), invert: opts.invert, fps: opts.speed };
+    },
+  },
+  cmatrix: {
+    desc: { zh: "黑客帝国式的字符雨", en: "simulates the display from \"The Matrix\"" },
+    usage: { zh: "cmatrix [-abBnrms] [-u 延迟] [-C 颜色]", en: "cmatrix [-abBnrms] [-u delay] [-C color]" },
+    pkg: "cmatrix",
+    man: {
+      zh: "q 或 Ctrl+C 退出。数字键 0-9 调速度，!@#$%^& 换颜色，r 彩虹，m 全换成 λ，p 暂停。\n-s 屏保模式，按任意键就退出。手机上点屏幕下方的 q。",
+      en: "q or Ctrl+C quits. Keys 0-9 set the speed, !@#$%^& change the color,\nr is rainbow, m turns every character into a lambda, p pauses.\n-s is screensaver mode: any key quits. On a phone, tap the q below.",
+    },
+    run(args, _stdin, ctx) {
+      const parsed = (ctx.mod("cmatrix") as typeof import("./cmatrix.ts")).parseCmatrix(args);
+      if ("text" in parsed) return parsed.text;
+      ctx.matrix(parsed.opts);
     },
   },
 

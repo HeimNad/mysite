@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { donutFrame } from "@/lib/terminal/donut";
 import type { Visual } from "@/lib/terminal/commands";
+import type { Run } from "@/lib/terminal/cmatrix";
 import avatarAscii from "@/components/avatar-ascii.json";
 
 /**
@@ -34,6 +35,8 @@ export function renderVisual(v: Visual, procs: ProcTable): ReactNode {
       return <Sl procs={procs} />;
     case "donut":
       return <Donut procs={procs} />;
+    case "lolcat":
+      return <Lolcat {...v} procs={procs} />;
     default: {
       const missing: never = v;
       return missing;
@@ -283,5 +286,91 @@ export function HtopScreen({
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * lolcat 的输出。颜色在命令层算好（paint 在装包时下载的模块里），这里只负责摆。
+ * -a 时一行一行地刷：当前行原地换 duration 帧，刷完才出下一行，和原版一样。
+ * 刷的时候登记成进程，ps 看得到，kill 掉就停在当前这一帧
+ */
+export function Lolcat({
+  lines,
+  frames,
+  invert,
+  fps,
+  procs,
+}: {
+  lines: string[];
+  frames: string[][][];
+  invert: boolean;
+  fps: number;
+  procs: ProcTable;
+}) {
+  const animated = frames.some((f) => f.length > 1);
+  // 不动的时候直接全部显示最后一帧
+  const [pos, setPos] = useState(() => (animated ? { line: 0, frame: 0 } : { line: lines.length, frame: 0 }));
+
+  useEffect(() => {
+    if (!animated) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      const t = setTimeout(() => setPos({ line: lines.length, frame: 0 }), 0);
+      return () => clearTimeout(t);
+    }
+    const id = setInterval(() => {
+      setPos((p) => {
+        if (p.line >= lines.length) return p;
+        const n = frames[p.line].length;
+        return p.frame + 1 < n ? { line: p.line, frame: p.frame + 1 } : { line: p.line + 1, frame: 0 };
+      });
+    }, 1000 / fps);
+    const pid = procs.spawn("lolcat", () => clearInterval(id));
+    const total = frames.reduce((n, f) => n + f.length, 0);
+    const done = setTimeout(() => {
+      clearInterval(id);
+      procs.exit(pid);
+    }, (total * 1000) / fps + 50);
+    return () => {
+      clearInterval(id);
+      clearTimeout(done);
+      procs.exit(pid);
+    };
+  }, [animated, frames, fps, lines.length, procs]);
+
+  const shown = Math.min(lines.length, pos.line + (animated && pos.line < lines.length ? 1 : 0));
+  return (
+    <pre className="lolcat">
+      {lines.slice(0, shown).map((line, li) => {
+        const f = frames[li];
+        const colors = li === pos.line && animated ? f[pos.frame] : f[f.length - 1];
+        return (
+          <div key={li}>
+            {[...line].map((ch, ci) => (
+              <span key={ci} style={invert ? { backgroundColor: colors?.[ci] } : { color: colors?.[ci] }}>
+                {ch}
+              </span>
+            ))}
+            {line === "" && " "}
+          </div>
+        );
+      })}
+    </pre>
+  );
+}
+
+/** cmatrix 的整屏画面。每帧的字符和颜色由 cmatrix.ts 算好，这里不静态引用那个模块 */
+export function MatrixScreen({ rows }: { rows: Run[][] }) {
+  return (
+    <pre className="matrix" aria-label="cmatrix">
+      {rows.map((runs, i) => (
+        <div key={i}>
+          {runs.map((r, j) => (
+            <span key={j} className={`m-${r.color}${r.bold ? " m-bold" : ""}`}>
+              {r.text}
+            </span>
+          ))}
+        </div>
+      ))}
+    </pre>
   );
 }

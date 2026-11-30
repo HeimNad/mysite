@@ -273,3 +273,17 @@ pre { font: inherit; }
    由 <html lang> 决定显示哪一种。lang 由 PreferencesScript 在首帧前设好 */
 :root:lang(zh-CN) .en,
 :root:lang(en) .zh { display: none; }
+
+/* ---------- lolcat / cmatrix ---------- */
+.lolcat { margin: 0; }
+/* cmatrix 用终端的默认背景（原版 use_default_colors），颜色是 8 色 ANSI 里的那几种 */
+.matrix { margin: 0; white-space: pre; overflow: hidden; line-height: inherit; }
+.m-green { color: #39d353; }
+.m-red { color: #f85149; }
+.m-blue { color: #58a6ff; }
+.m-white { color: var(--fg); }
+.m-yellow { color: #ffd75f; }
+.m-cyan { color: #39c5cf; }
+.m-magenta { color: #bc8cff; }
+.m-black { color: #484f58; }
+.m-bold { font-weight: bold; }

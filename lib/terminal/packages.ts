@@ -81,6 +81,20 @@ export const PACKAGES: Record<string, Pkg> = {
     installedSize: 250_000,
     desc: { zh: "随机给你一句格言", en: "provides fortune cookies on demand" },
   },
+  lolcat: {
+    version: "100.0.1-3",
+    path: "/apt/pool/universe/l/lolcat/lolcat_100.0.1-3.js",
+    entry: "lib/terminal/lolcat.ts",
+    installedSize: 44_000,
+    desc: { zh: "彩虹色的 cat", en: "colorful `cat`" },
+  },
+  cmatrix: {
+    version: "2.0-6",
+    path: "/apt/pool/universe/c/cmatrix/cmatrix_2.0-6.js",
+    entry: "lib/terminal/cmatrix.ts",
+    installedSize: 74_000,
+    desc: { zh: "模拟《黑客帝国》里的字符雨", en: 'simulates the display from "The Matrix"' },
+  },
 };
 
 /** apt 的字节数格式：30740 → "30.7 kB"，和 apt 一样用 kB 不是 KiB */
