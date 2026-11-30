@@ -1,11 +1,19 @@
 // 管道执行器：把 "a | b | c" 串起来跑。纯逻辑，见 shell.test.mts
 import { ALIASES, available, COMMANDS, type Ctx, type Visual } from "./commands.ts";
+import { collect, drain, Interrupt, isStream, type Stream } from "./stream.ts";
+import { resolvePath } from "./fs.ts";
+import { SHELL_NAME } from "../site/me.ts";
 
 export type ExecResult = {
-  /** string 可进管道；Visual 只能是最后一环；undefined 表示无输出 */
-  output?: string | Visual;
+  /** string 可进管道；Visual 只能是最后一环；Stream 由终端边读边显示；undefined 表示无输出 */
+  output?: string | Visual | Stream;
   error?: string;
+  /** 按了 Ctrl+C */
+  interrupted?: boolean;
 };
+
+/** 没被引号包住的 >。和引号里的 ">" 区分开，echo ">" 照样能打出一个大于号 */
+export const REDIRECT = "\u0000>";
 
 /**
  * 把整行切成若干阶段，每阶段一组 token。引号里的空格和 | 都不算分隔符。
@@ -44,6 +52,14 @@ export function tokenize(input: string): string[][] {
       tokens = [];
       continue;
     }
+    if (ch === ">") {
+      // >> 和 > 在这里是一回事：文件系统只读，追加和覆盖都写不进去
+      if (tokens[tokens.length - 1] !== REDIRECT || started) {
+        endToken();
+        tokens.push(REDIRECT);
+      }
+      continue;
+    }
     if (/\s/.test(ch)) {
       endToken();
       continue;
@@ -58,10 +74,24 @@ export function tokenize(input: string): string[][] {
 
 export async function execute(input: string, ctx: Omit<Ctx, "piped">): Promise<ExecResult> {
   const stages = tokenize(input);
-  let stdin: string | null = null;
-  let output: string | Visual | undefined;
+  let stdin: string | Stream | null = null;
+  let output: string | Visual | Stream | undefined;
 
   try {
+    // 重定向只认最后一段末尾的 > 文件。bash 先打开文件再跑命令，所以打不开就一条都不跑
+    const last = stages[stages.length - 1];
+    const at = last.indexOf(REDIRECT);
+    let toNull = false;
+    if (at >= 0) {
+      const target = last[at + 1];
+      if (target === undefined)
+        throw new Error(ctx.t(`${SHELL_NAME}: 未预期的记号 "newline" 附近有语法错误`, `${SHELL_NAME}: syntax error near unexpected token \`newline'`));
+      if (resolvePath(ctx.cwd, target).join("/") !== "dev/null")
+        throw new Error(ctx.t(`${SHELL_NAME}: ${target}: 只读文件系统`, `${SHELL_NAME}: ${target}: Read-only file system`));
+      toNull = true;
+      last.splice(at, 2);
+    }
+
     for (let i = 0; i < stages.length; i++) {
       // 别名在查命令之前展开，只认第一个词 —— 和真 shell 一样。
       // 所以 ll 会变成 ls -l，再和用户自己给的参数拼起来
@@ -93,19 +123,29 @@ export async function execute(input: string, ctx: Omit<Ctx, "piped">): Promise<E
       }
 
       const isLast = i === stages.length - 1;
+      // 输出进了 /dev/null 也不是终端，lolcat 这类命令看的就是这个
+      const sub = { ...ctx, piped: !isLast || toNull };
+      // 上游给的是流：读得了流的命令直接接，读不了的先收成字符串
+      if (isStream(stdin) && !cmd.pipe) stdin = await collect(stdin, ctx.signal, name);
       // 读文件的命令是 async，只看结构的是同步 —— await 对两者都成立
-      output = (await cmd.run(args, stdin, { ...ctx, piped: !isLast })) ?? undefined;
+      output =
+        (await (isStream(stdin) ? cmd.pipe!(args, stdin, sub) : cmd.run(args, stdin, sub))) ?? undefined;
 
       if (!isLast) {
-        if (typeof output !== "string")
+        if (typeof output !== "string" && !isStream(output))
           throw new Error(
             ctx.t(`${name}: 输出不是文本，不能接管道`, `${name}: output is not text, cannot pipe it`)
           );
         stdin = output;
       }
     }
+    if (toNull) {
+      if (isStream(output)) await drain(output, ctx.signal);
+      return {};
+    }
     return { output };
   } catch (e) {
+    if (e instanceof Interrupt) return { interrupted: true };
     return { error: e instanceof Error ? e.message : String(e) };
   }
 }

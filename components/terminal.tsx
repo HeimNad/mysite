@@ -20,6 +20,7 @@ import type { HtopState } from "@/lib/terminal/htop";
 import type { Matrix } from "@/lib/terminal/cmatrix";
 import { detectLang, type Lang } from "@/lib/site/i18n";
 import { execute } from "@/lib/terminal/shell";
+import { Interrupt, isStream, pump, type Stream } from "@/lib/terminal/stream";
 import { ME, SHELL_NAME } from "@/lib/site/me";
 
 /**
@@ -46,6 +47,12 @@ const VIM_KEYS = [
   { label: "↑", key: "ArrowUp" },
   { label: "→", key: "ArrowRight" },
 ];
+/** 命令跑着的时候（yes、pv）唯一要按的就是 Ctrl+C。触屏没有 Ctrl 键 */
+const JOB_KEYS = [{ label: "^C", key: "^C" }];
+
+/** 流式输出留多少给屏幕看。真终端的回滚也有上限，GNOME Terminal 默认一万行 */
+const LIVE_KEEP = 64 * 1024;
+
 /** cmatrix 只需要一个退出键 —— 触屏没有键盘，不给按钮就只能刷新页面 */
 const MATRIX_KEYS = [{ label: "q", key: "q" }];
 
@@ -99,6 +106,12 @@ export default function Terminal({
   const [htop, setHtop] = useState<HtopState | null>(null);
   // cmatrix 开着时的整屏状态。null 表示没开
   const [matrix, setMatrix] = useState<Matrix | null>(null);
+  // 正在跑的命令。slow：跑过 200ms 才藏提示符、出 ^C 按钮，免得每条命令都闪一下
+  const [job, setJob] = useState<{ ac: AbortController; slow: boolean } | null>(null);
+  // 流式输出（yes）正在往屏幕上冒的那一段，和 pv 写在 stderr 上的状态行
+  const [live, setLive] = useState("");
+  const [status, setStatus] = useState("");
+  const statusRender = useRef<((cols: number) => string) | null>(null);
   // htop 每一拍的快照。渲染期不该读 performance.now() / navigator，
   // 所以进程、机器参数和延迟都在定时器里量好放进 state
   // apt 装进来的模块，键是包名。命令被 pkg 门禁挡着，所以有 vim/htop 状态时它们必然已加载
@@ -374,8 +387,18 @@ export default function Terminal({
   }
 
   /** ctx 的构造。开场序列也要用，所以抽出来 —— lang 可以覆盖，因为 setLang 要下一轮渲染才生效 */
-  function makeCtx(langNow: Lang, onClear: () => void = () => {}): Omit<Ctx, "piped"> {
+  function makeCtx(
+    langNow: Lang,
+    onClear: () => void = () => {},
+    signal: AbortSignal = new AbortController().signal
+  ): Omit<Ctx, "piped"> {
     return {
+      signal,
+      // 状态行原地刷：每次都按当前宽度重排，结束时把最后一版留在屏幕上
+      progress: (render) => {
+        statusRender.current = render;
+        setStatus(render(viewportCols()));
+      },
       root,
       cwd,
       setCwd,
@@ -491,18 +514,84 @@ export default function Terminal({
     saveHistory();
 
     let cleared = false;
-    const { output, error } = await execute(
-      cmdInput,
-      makeCtx(lang, () => {
-        cleared = true;
-      })
-    );
+    const ac = new AbortController();
+    setJob({ ac, slow: false });
+    const slow = setTimeout(() => setJob((j) => (j?.ac === ac ? { ac, slow: true } : j)), 200);
+    try {
+      const { output, error, interrupted } = await execute(
+        cmdInput,
+        makeCtx(
+          lang,
+          () => {
+            cleared = true;
+          },
+          ac.signal
+        )
+      );
 
-    if (cleared) return setLines([]);
-    if (error) pushLine(error, "err");
-    else if (typeof output === "string") { if (output) pushLine(output); }
-    // 图形输出由 terminal-visuals 认领 —— 这里不需要知道有哪些变体
-    else if (output) push(renderVisual(output, procs));
+      if (cleared) return setLines([]);
+      if (isStream(output)) {
+        const stopped = await showStream(output, ac.signal);
+        settleStatus();
+        if (stopped) pushCtrlC();
+      } else {
+        // stderr 的状态行先落下，再出 stdout 和报错 —— pv 那一行在真终端里也是先画的
+        settleStatus();
+        if (interrupted) pushCtrlC();
+        else if (error) pushLine(error, "err");
+        else if (typeof output === "string") { if (output) pushLine(output); }
+        // 图形输出由 terminal-visuals 认领 —— 这里不需要知道有哪些变体
+        else if (output) push(renderVisual(output, procs));
+      }
+    } finally {
+      clearTimeout(slow);
+      setJob(null);
+    }
+  }
+
+  /** pv 的状态行停在最后一版，变成普通的一行 */
+  function settleStatus() {
+    const render = statusRender.current;
+    statusRender.current = null;
+    setStatus("");
+    if (render) pushLine(render(viewportCols()));
+  }
+
+  function pushCtrlC() {
+    push(
+      <div className="line">
+        <span className="dim">^C</span>
+      </div>
+    );
+  }
+
+  /**
+   * 边读边显示（yes）。只留最后一段给屏幕，一帧刷一次。
+   * 返回 true 表示是按 Ctrl+C 停下的
+   */
+  async function showStream(s: Stream, signal: AbortSignal): Promise<boolean> {
+    let tail = "";
+    let frame = 0;
+    const flush = () => {
+      frame = 0;
+      setLive(tail);
+    };
+    let stopped = false;
+    try {
+      await pump(s, signal, (chunk) => {
+        tail += chunk;
+        if (tail.length > LIVE_KEEP * 2) tail = tail.slice(tail.indexOf("\n", tail.length - LIVE_KEEP) + 1);
+        if (!frame) frame = requestAnimationFrame(flush);
+      });
+    } catch (e) {
+      if (!(e instanceof Interrupt)) throw e;
+      stopped = true;
+    }
+    cancelAnimationFrame(frame);
+    setLive("");
+    const text = tail.replace(/\n$/, "");
+    if (text) pushLine(text);
+    return stopped;
   }
 
   // Tab 补全：管道后仍然补全命令，路径相对 cwd
@@ -563,6 +652,15 @@ export default function Terminal({
     // 输入法组合期间这些键都归输入法：回车是选词不是执行，↑↓ 是翻候选词不是翻历史。
     // 不挡的话中文用户按回车会把半截拼音当命令跑掉
     if (e.nativeEvent.isComposing) return;
+
+    // 命令还在跑（yes、pv）：Ctrl+C 停掉它。别的键照常进输入框，但回车不会再起一条
+    if (job) {
+      if (e.ctrlKey && e.key === "c") {
+        e.preventDefault();
+        job.ac.abort();
+      } else if (e.key === "Enter") e.preventDefault();
+      return;
+    }
 
     // cmatrix 开着时键盘归它。Ctrl+C 就是 SIGINT，原版收到就退出
     if (matrix) {
@@ -870,7 +968,8 @@ export default function Terminal({
     endRef.current?.scrollIntoView({ block: "end" });
     // pager 也要进依赖：less 打开时 lines 不变，不滚的话整个分页器渲染在屏幕外，
     // 命令敲完看上去什么都没发生
-  }, [lines, pager, vim, htop]);
+    // live 和 status 也要：yes 的输出一直在长，不跟着滚就冒到屏幕外面去了
+  }, [lines, pager, vim, htop, live, status]);
 
   // 渲染期抛才会被 error.tsx 接住 —— 命令层的异常会被 shell 的 try/catch 吃掉
   if (panic) throw new Error(panic);
@@ -894,6 +993,8 @@ export default function Terminal({
         hidden={!!(vim || pager || htop || matrix)}
       >
         {lines}
+        {live && <div className="line">{live}</div>}
+        {status && <div className="line">{status}</div>}
       </div>
       {htop && snap && mods.current.htop && (
         <HtopScreen
@@ -909,6 +1010,16 @@ export default function Terminal({
         />
       )}
       {matrix && mods.current.cmatrix && <MatrixScreen rows={mods.current.cmatrix.matrixView(matrix)} />}
+      {job?.slow && (
+        <ModeKeys
+          keys={JOB_KEYS}
+          label={lang === "zh" ? "模式按键" : "mode keys"}
+          onKey={() => {
+            job.ac.abort();
+            inputRef.current?.focus();
+          }}
+        />
+      )}
       {matrix && (
         <ModeKeys
           keys={MATRIX_KEYS}
@@ -941,7 +1052,7 @@ export default function Terminal({
       )}
       {/* less 开着时提示符看不见，但输入框必须留在可聚焦状态 ——
           用 hidden 属性会让它收不到任何按键，less 就成了摆设 */}
-      <div className={"input-line" + (pager || vim || htop || matrix ? " captured" : "")}>
+      <div className={"input-line" + (pager || vim || htop || matrix || job?.slow ? " captured" : "")}>
         {/* 搜索态下提示符换成 bash 那句，输入框就嵌在反引号中间 */}
         <span className="prompt">
           {rsearch ? "(reverse-i-search)`" : prompt}

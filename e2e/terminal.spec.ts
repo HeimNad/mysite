@@ -917,6 +917,39 @@ test("lolcat 上色，cmatrix 整屏接管，q 退出后原样恢复", async ({ 
   await expect(input).toBeFocused();
 });
 
+test("yes 停不下来，Ctrl+C 才停；yes | head 自己会停", async ({ page }) => {
+  const { log, input } = await boot(page);
+  await run(page, "yes | head -n 3");
+  await expect(log.locator(".line").last()).toHaveText("y\ny\ny");
+
+  await run(page, "yes");
+  // 跑过 200ms 提示符就藏起来，屏幕上一直在冒 y
+  await expect(page.locator(".input-line")).toHaveClass(/captured/);
+  await expect(log.locator(".line").last()).toContainText("y\ny\ny\ny");
+  await input.press("Control+c");
+  await expect(log.locator(".line").last()).toHaveText("^C");
+  await expect(page.locator(".input-line")).not.toHaveClass(/captured/);
+  // 停下来之后照常能敲命令
+  await run(page, "whoami");
+  await expect(log.locator(".line").last()).toHaveText("heimnad");
+});
+
+test("yes | pv > /dev/null：每秒刷一次速率，Ctrl+C 后最后一行留在屏幕上", async ({ page }) => {
+  const { log, input } = await boot(page);
+  await install(page, "pv");
+  await run(page, "yes | pv > /dev/null");
+  const statusLine = log.locator(".line").last();
+  // 第一行在 1 秒后出来
+  await expect(statusLine).toContainText(/\d:\d\d:0[1-9] \[ *[\d.]+[KMG]iB\/s\]/, { timeout: 5000 });
+  await expect(statusLine).toContainText("<=>");
+  await input.press("Control+c");
+  await expect(log.locator(".line").last()).toHaveText("^C");
+  await expect(log.locator(".line").nth(-2)).toContainText("B/s]");
+
+  await run(page, "echo hi > a.txt");
+  await expect(log.locator(".err").last()).toHaveText("hnsh: a.txt: 只读文件系统");
+});
+
 test("草稿在生产构建里连终端也看不见", async ({ page }) => {
   const { log } = await boot(page);
   await run(page, "ls posts");

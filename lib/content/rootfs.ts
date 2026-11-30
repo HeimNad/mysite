@@ -28,6 +28,8 @@ function bin(): FSDir {
 export function mountRootfs(home: FSDir): FSDir {
   return {
     bin: bin(),
+    // 只有 null：> /dev/null 是这台机器上唯一写得进去的地方，cat 它什么都读不到
+    dev: { null: "" },
     etc: {
       hostname: ME.host,
       motd: `欢迎来到 ${ME.host}。

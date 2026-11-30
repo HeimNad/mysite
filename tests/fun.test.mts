@@ -11,6 +11,8 @@ import { cowsay } from "../lib/terminal/cowsay.ts";
 import { cookies, fortune } from "../lib/terminal/fortune.ts";
 import { readFile } from "node:fs/promises";
 import { paint, rainbow } from "../lib/terminal/lolcat.ts";
+import { isStream } from "../lib/terminal/stream.ts";
+import { pvLine, sizestr, timer } from "../lib/terminal/pv.ts";
 import { matrixKey, matrixStep, matrixView, openMatrix, parseCmatrix, type MatrixOpts } from "../lib/terminal/cmatrix.ts";
 import { at, ctxOf, ROOT } from "./fixtures.mts";
 
@@ -387,4 +389,63 @@ test("cmatrix 要先装，装了之后交给整屏", async () => {
   };
   assert.equal((await execute("cmatrix -C blue", ctx)).output, undefined);
   assert.equal((matrices[0] as MatrixOpts).color, "blue");
+});
+
+// ---------- yes / 流式管道 / 重定向 / pv ----------
+
+test("yes | head：head 拿够就停，yes 跟着结束", async () => {
+  assert.equal(await out("yes | head -n 3"), "y\ny\ny");
+  assert.equal(await out("yes hello world | head -2"), "hello world\nhello world");
+  // 单独跑 yes 交给终端的是一个流，不是字符串
+  assert.ok(isStream((await run("yes")).output));
+});
+
+test("流式的 seq：十亿个数也能接 head，大的照样能 sort", async () => {
+  assert.equal(await out("seq 1000000000 | head -n 3"), "1\n2\n3");
+  assert.equal(await out("seq 200000 | tail -n 1"), "200000");
+  assert.equal(await out("seq 200000 | wc -l"), "200000", "流式 wc 和整段文本的行数算法一致");
+  assert.equal(await out("seq 5 | wc -l"), "     5");
+  assert.equal(seqNums([3], 0, { sep: "," }), "1,2,3");
+});
+
+test("Ctrl+C 打断跑不完的管道", async () => {
+  const ac = new AbortController();
+  const ctx = { ...ctxOf(ROOT, at()), signal: ac.signal };
+  setTimeout(() => ac.abort(), 30);
+  const r = await execute("yes | wc -l", ctx);
+  assert.equal(r.interrupted, true);
+  assert.equal(r.error, undefined, "^C 不是报错");
+});
+
+test("> /dev/null 吞掉输出，别的文件只读", async () => {
+  assert.deepEqual(await run("echo hi > /dev/null"), {});
+  assert.equal((await run("echo hi > a.txt")).error, "hnsh: a.txt: Read-only file system");
+  assert.equal((await run("echo hi >> a.txt", "zh")).error, "hnsh: a.txt: 只读文件系统");
+  assert.equal(await out('echo ">"'), ">", "引号里的 > 是普通字符");
+  assert.match((await run("echo hi >")).error!, /syntax error near unexpected token `newline'/);
+});
+
+test("pv 的数字和状态行照 pv 1.8.5 排", () => {
+  assert.equal(sizestr(0, "B"), "0.00  B");
+  assert.equal(sizestr(1536, "B"), "1.50KiB");
+  assert.equal(sizestr(12 * 1024 ** 3, "B"), "12.0GiB", "%#g 保留末尾的 0");
+  assert.equal(sizestr(123456789, "B/s"), " 117MiB/s", "超过 99.9 只留整数");
+  assert.equal(timer(5), "0:00:05");
+  assert.equal(timer(90061), "1:01:01:01");
+  const line = pvLine(0, 0, 0, 0, 80);
+  assert.equal(line.length, 80, "正好占满一行");
+  assert.ok(line.startsWith("0.00  B 0:00:00 [0.00  B/s] [<=>"));
+  // 过了 100 往回走：102 和 98 在同一个位置
+  assert.equal(pvLine(0, 0, 0, 102, 80), pvLine(0, 0, 0, 98, 80));
+});
+
+test("pv 原样往下传，结束时刷最后一行", async () => {
+  const progress: string[] = [];
+  const ctx = {
+    ...ctxOf(ROOT, at(), [], "en", new Map([["pv", "1.8.5-2build1"]])),
+    progress: (render: (cols: number) => string) => void progress.push(render(80)),
+  };
+  assert.equal((await execute("seq 3 | pv | tac", ctx)).output, "3\n2\n1");
+  assert.match(progress.at(-1)!, /^5\.00  B 0:00:00 \[/);
+  assert.match((await run("yes | pv")).error!, /sudo apt install pv/);
 });

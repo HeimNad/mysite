@@ -8,6 +8,7 @@ import { aptSize, PACKAGES } from "./packages.ts";
 import { aptMoo } from "./moo.ts";
 import { fortune } from "./fortune.ts";
 import type { MatrixOpts } from "./cmatrix.ts";
+import { pump, type Stream } from "./stream.ts";
 import { getFont, renderFiglet } from "./figlet.ts";
 import { INIT_PID, psTable, type Proc } from "./procs.ts";
 import { dfTable, freeTable, unameLine, type Machine } from "./procfs.ts";
@@ -16,7 +17,10 @@ import {
   cutLine,
   factorize,
   revText,
-  SEQ_MAX,
+  SEQ_STREAM,
+  SHUF_MAX,
+  seqChunks,
+  seqCount,
   seqNums,
   shuffle,
   sortLines,
@@ -119,6 +123,13 @@ export type Ctx = {
   mod: (name: string) => unknown;
   /** 打开 cmatrix。整屏接管，键盘归它，直到 q 或 Ctrl+C */
   matrix: (opts: MatrixOpts) => void;
+  /** Ctrl+C。跑不完的命令（yes）要看着它停 */
+  signal: AbortSignal;
+  /**
+   * 写 stderr 的状态行，原地刷新（pv 的进度）。命令结束时最后一版留在屏幕上。
+   * 给的是一个按列数排版的函数 —— 命令层不知道终端有多宽
+   */
+  progress: (render: (cols: number) => string) => void;
 };
 
 /**
@@ -149,7 +160,12 @@ export type Cmd = {
     args: string[],
     stdin: string | null,
     ctx: Ctx
-  ) => string | Visual | void | Promise<string | Visual | void>;
+  ) => string | Visual | Stream | void | Promise<string | Visual | Stream | void>;
+  /**
+   * 上游给的是流时走这里（yes | head）。没有这一项的命令由 shell 先把流收成字符串，
+   * 所以只有真能边读边处理的命令才需要写它
+   */
+  pipe?: (args: string[], stdin: Stream, ctx: Ctx) => string | Stream | Promise<string | Stream>;
 };
 
 export const COMMANDS: Record<string, Cmd> = {
@@ -365,6 +381,8 @@ export const COMMANDS: Record<string, Cmd> = {
       en: "Prints file contents. With no file, reads standard input.",
     },
     run: (args, stdin, ctx) => readInput(args, stdin, ctx, "cat"),
+    // 没给文件就原样往下传，yes | cat 和 yes 一样停不下来
+    pipe: (args, stdin, ctx) => (args.some((a) => !a.startsWith("-")) ? readInput(args, null, ctx, "cat") : stdin),
   },
 
   less: {
@@ -475,6 +493,27 @@ export const COMMANDS: Record<string, Cmd> = {
       const show = picked.length ? picked : (["-l", "-w", "-c"] as const);
       return show.map((f) => String(counts[f]).padStart(6)).join("");
     },
+    // 流：边读边数，不存。yes | wc -l 会一直数到 Ctrl+C。
+    // 最后一行没有换行也算一行，和上面整段文本的算法一致（这里的命令输出末尾不带换行）
+    async pipe(args, stdin, ctx) {
+      const counts = { "-l": 0, "-w": 0, "-c": 0 };
+      let inWord = false;
+      let lastCh = "\n";
+      await pump(stdin, ctx.signal, (chunk) => {
+        counts["-c"] += chunk.length;
+        for (const ch of chunk) {
+          if (ch === "\n") counts["-l"]++;
+          const space = /\s/.test(ch);
+          if (!space && !inWord) counts["-w"]++;
+          inWord = !space;
+        }
+        if (chunk) lastCh = chunk[chunk.length - 1];
+      });
+      if (lastCh !== "\n") counts["-l"]++;
+      const picked = (["-l", "-w", "-c"] as const).filter((f) => args.includes(f));
+      const show = picked.length ? picked : (["-l", "-w", "-c"] as const);
+      return show.map((f) => String(counts[f]).padStart(6)).join("");
+    },
   },
 
   head: {
@@ -488,6 +527,22 @@ export const COMMANDS: Record<string, Cmd> = {
       const { n, rest } = takeNum(args, 10);
       const lines = (await readInput(rest, stdin, ctx, "head")).split("\n");
       return lines.slice(0, n).join("\n");
+    },
+    // 流：拿够 n 行就不读了，上游的 yes 随之结束 —— 真管道里这一步是 SIGPIPE
+    async pipe(args, stdin, ctx) {
+      const { n, rest } = takeNum(args, 10);
+      if (rest.some((a) => !a.startsWith("-"))) return this.run(args, null, ctx) as Promise<string>;
+      const lines: string[] = [];
+      let partial = "";
+      if (n > 0)
+        await pump(stdin, ctx.signal, (chunk) => {
+          const parts = (partial + chunk).split("\n");
+          partial = parts.pop()!;
+          for (const l of parts) if (lines.length < n) lines.push(l);
+          return lines.length < n;
+        });
+      if (lines.length < n && partial) lines.push(partial);
+      return lines.join("\n");
     },
   },
 
@@ -653,7 +708,16 @@ export const COMMANDS: Record<string, Cmd> = {
       if (ops.length === 3 && nums[1] === 0)
         throw new Error(ctx.t(`seq: 无效的零增量："${ops[1]}"`, `seq: invalid Zero increment value: ‘${ops[1]}’`));
       const decimals = Math.max(...ops.map((o) => (o.includes(".") ? o.split(".")[1].length : 0)));
-      return seqNums(nums, decimals, { sep, equalWidth });
+      if (seqCount(nums) <= SEQ_STREAM) return seqNums(nums, decimals, { sep, equalWidth });
+      // 数太多：边算边给。seq 1000000000 | head 拿够就停，单独跑也能 Ctrl+C
+      const chunks = seqChunks(nums, decimals, { sep, equalWidth });
+      const { signal } = ctx;
+      return (async function* () {
+        for (const c of chunks) {
+          if (signal.aborted) return;
+          yield c;
+        }
+      })();
     },
   },
   shuf: {
@@ -673,7 +737,7 @@ export const COMMANDS: Record<string, Cmd> = {
           throw new Error(ctx.t(`shuf: 无效的输入范围："${rest[1] ?? ""}"`, `shuf: invalid input range: ‘${rest[1] ?? ""}’`));
         const lo = Number(m[1]);
         const hi = Number(m[2]);
-        if (hi - lo >= SEQ_MAX) throw new Error(`shuf: more than ${SEQ_MAX} lines`);
+        if (hi - lo >= SHUF_MAX) throw new Error("shuf: memory exhausted");
         items = Array.from({ length: hi - lo + 1 }, (_, i) => String(lo + i));
       } else {
         const text = await readInput(rest, stdin, ctx, "shuf");
@@ -816,6 +880,62 @@ export const COMMANDS: Record<string, Cmd> = {
       const parsed = (ctx.mod("cmatrix") as typeof import("./cmatrix.ts")).parseCmatrix(args);
       if ("text" in parsed) return parsed.text;
       ctx.matrix(parsed.opts);
+    },
+  },
+
+  yes: {
+    desc: { zh: "不停地输出 y", en: "output a string repeatedly until killed" },
+    usage: { zh: "yes [文字]", en: "yes [string]" },
+    man: {
+      zh:
+        "一直输出 y（或你给的文字），直到 Ctrl+C。\n" +
+        "和 GNU yes 一样，先把这一行重复填满 8 KiB 的缓冲区，每次交出一整块。\n" +
+        "接 head 时，head 拿够了就不再要，yes 跟着停。\n" +
+        "yes | pv > /dev/null 量的是这个页面里一块块交接数据有多快。\n" +
+        "每次交的是同一段字符串，中间不拷贝字节，和真管道经过内核拷贝不是一回事。",
+      en:
+        "Prints y (or the string you give) until Ctrl+C.\n" +
+        "Like GNU yes, it fills an 8 KiB buffer with copies of the line and hands\n" +
+        "over a whole buffer each time. Piped into head, it stops once head has enough.\n" +
+        "yes | pv > /dev/null measures how fast this page hands chunks along a pipe.\n" +
+        "Every chunk is the same string and no bytes are copied, unlike a real pipe,\n" +
+        "which copies through the kernel.",
+    },
+    run(args, _stdin, ctx): Stream {
+      const line = (args.length ? args.join(" ") : "y") + "\n";
+      const chunk = line.repeat(Math.max(1, Math.floor(8192 / line.length)));
+      const { signal } = ctx;
+      return (async function* () {
+        while (!signal.aborted) yield chunk;
+      })();
+    },
+  },
+  pv: {
+    desc: { zh: "看管道里过了多少数据", en: "monitor the progress of data through a pipe" },
+    usage: { zh: "pv [文件...]", en: "pv [file...]" },
+    pkg: "pv",
+    man: {
+      zh:
+        "原样传数据，同时在下面一行显示传了多少、用了多久、现在多快。每秒刷新一次。\n" +
+        "总量不知道的时候（从管道读），进度条换成来回走的 <=>。\n" +
+        "试试 yes | pv > /dev/null，Ctrl+C 停下。",
+      en:
+        "Passes data through unchanged while a status line shows how much has gone by,\n" +
+        "for how long, and how fast. It refreshes once a second. With no known size\n" +
+        "(reading a pipe), the bar becomes a bouncing <=>.\n" +
+        "Try yes | pv > /dev/null, then Ctrl+C.",
+    },
+    async run(args, stdin, ctx) {
+      const text = await readInput(args, stdin, ctx, "pv");
+      return (ctx.mod("pv") as typeof import("./pv.ts")).meter(
+        (async function* () {
+          yield text;
+        })(),
+        ctx
+      );
+    },
+    pipe(_args, stdin, ctx) {
+      return (ctx.mod("pv") as typeof import("./pv.ts")).meter(stdin, ctx);
     },
   },
 

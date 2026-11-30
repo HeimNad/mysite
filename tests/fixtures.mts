@@ -13,9 +13,10 @@ import * as make from "../lib/terminal/make.ts";
 import * as cowsay from "../lib/terminal/cowsay.ts";
 import * as lolcat from "../lib/terminal/lolcat.ts";
 import * as cmatrix from "../lib/terminal/cmatrix.ts";
+import * as pv from "../lib/terminal/pv.ts";
 
 /** 程序包的模块。线上是装包时 import 进来的那个文件，这里直接给源码 */
-const MODS: Record<string, unknown> = { ncal: cal, ddate, make, cowsay, lolcat, cmatrix };
+const MODS: Record<string, unknown> = { ncal: cal, ddate, make, cowsay, lolcat, cmatrix, pv };
 
 /** 测试用的树，挂在家目录下，和真实结构一致 */
 export const FIXTURE: FSDir = {
@@ -76,7 +77,9 @@ export function ctxOf(
   /** htop 打开过几次，供断言 */
   monitored: boolean[] = [],
   /** pbcopy 写进剪贴板的内容，供断言 */
-  copied: string[] = []
+  copied: string[] = [],
+  /** pv 刷过的状态行，供断言 */
+  progress: string[] = []
 ): Omit<Ctx, "piped"> {
   return {
     pkgs,
@@ -105,6 +108,12 @@ export function ctxOf(
     mod: (name) => MODS[name],
     // 整屏的 cmatrix 在 UI 层，这里什么都不做；要断言选项的测试自己覆盖它
     matrix: () => {},
+    // 没人按 Ctrl+C。要测中断的用例自己传一个会 abort 的
+    signal: new AbortController().signal,
+    // pv 的状态行按 80 列排，记下最后一版供断言
+    progress: (render) => {
+      progress.push(render(80));
+    },
     // 测试里不发请求，直接把内容塞进去，并报一个固定的字节数和耗时
     install: async (name) => {
       const body = `installed:${name}`;

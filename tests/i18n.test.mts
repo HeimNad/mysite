@@ -30,7 +30,7 @@ test("neofetch: 字段名保持英文，只有值跟着语言变", async () => {
   const info = (lang: Lang) =>
     execute("neofetch", ctxOf(ROOT, at(), [], lang)).then((r) => {
       const o = r.output;
-      assert.ok(o && typeof o === "object" && o.render === "neofetch", "应该返回 neofetch 标记");
+      assert.ok(o && typeof o === "object" && "render" in o && o.render === "neofetch", "应该返回 neofetch 标记");
       return o.info.join("\n");
     });
 

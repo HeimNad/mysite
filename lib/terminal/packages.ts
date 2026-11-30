@@ -95,6 +95,13 @@ export const PACKAGES: Record<string, Pkg> = {
     installedSize: 74_000,
     desc: { zh: "模拟《黑客帝国》里的字符雨", en: 'simulates the display from "The Matrix"' },
   },
+  pv: {
+    version: "1.8.5-2build1",
+    path: "/apt/pool/universe/p/pv/pv_1.8.5-2build1.js",
+    entry: "lib/terminal/pv.ts",
+    installedSize: 184_000,
+    desc: { zh: "看管道里过了多少数据", en: "Shell pipeline element to meter data passing through" },
+  },
 };
 
 /** apt 的字节数格式：30740 → "30.7 kB"，和 apt 一样用 kB 不是 KiB */

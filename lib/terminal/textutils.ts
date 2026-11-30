@@ -134,34 +134,49 @@ export function tacText(text: string): string {
   return lines.join("\n") + (trailing ? "\n" : "");
 }
 
-// ponytail: 管道传的是整段字符串，seq 1e9 会把标签页卡死。第 6 步改成流之后去掉
-export const SEQ_MAX = 1_000_000;
+/** shuf -i 一次要把整段区间放进内存，太大就不做了 */
+export const SHUF_MAX = 1_000_000;
+
+/** 多于这么多个数时 seq 改成流式输出，边算边给，Ctrl+C 停得下来 */
+export const SEQ_STREAM = 100_000;
 
 export type SeqOpts = { sep?: string; equalWidth?: boolean };
 
-/**
- * seq LAST / seq FIRST LAST / seq FIRST INCR LAST，和 GNU 一致：
- * 小数位数取三个参数里最多的那个，所以 seq 0 0.5 2 输出 0.0 0.5 1.0 1.5 2.0
- */
-export function seqNums(nums: number[], decimals: number, o: SeqOpts = {}): string {
+/** 首项、步长、末项，以及一共几个数。步长为 0 时抛 */
+function seqPlan(nums: number[]) {
   const [first, incr, last] =
     nums.length === 1 ? [1, 1, nums[0]] : nums.length === 2 ? [nums[0], 1, nums[1]] : nums;
   if (incr === 0) throw new Error("seq: invalid Zero increment value: '0'");
-  const out: string[] = [];
   // 用下标乘步长，别累加 —— 0.1 加十次不等于 1
-  for (let i = 0; ; i++) {
-    const v = first + i * incr;
-    if (incr > 0 ? v > last + 1e-12 : v < last - 1e-12) break;
-    if (out.length >= SEQ_MAX) throw new Error(`seq: more than ${SEQ_MAX} numbers`);
-    out.push(v.toFixed(decimals));
+  const count = Math.max(0, Math.floor((last - first) / incr + 1e-9) + 1);
+  return { first, incr, count };
+}
+
+/** 一共要输出几个数 */
+export const seqCount = (nums: number[]) => seqPlan(nums).count;
+
+/**
+ * seq LAST / seq FIRST LAST / seq FIRST INCR LAST，和 GNU 一致：
+ * 小数位数取三个参数里最多的那个，所以 seq 0 0.5 2 输出 0.0 0.5 1.0 1.5 2.0。
+ * 生成器：一次给一批，数量大时 shell 当流处理
+ */
+export function* seqChunks(nums: number[], decimals: number, o: SeqOpts = {}, batch = 4096): Generator<string> {
+  const { first, incr, count } = seqPlan(nums);
+  const fmt = (i: number) => (first + i * incr).toFixed(decimals);
+  // -w：宽度看首尾两个数就够，中间的不会更宽
+  const width = count ? Math.max(fmt(0).replace("-", "").length, fmt(count - 1).replace("-", "").length) : 0;
+  const pad = (s: string) =>
+    !o.equalWidth ? s : s.startsWith("-") ? "-" + s.slice(1).padStart(width, "0") : s.padStart(width, "0");
+  const sep = o.sep ?? "\n";
+  for (let i = 0; i < count; i += batch) {
+    const part: string[] = [];
+    for (let k = i; k < Math.min(count, i + batch); k++) part.push(pad(fmt(k)));
+    yield (i ? sep : "") + part.join(sep);
   }
-  if (o.equalWidth) {
-    const w = Math.max(...out.map((s) => s.replace("-", "").length));
-    return out
-      .map((s) => (s.startsWith("-") ? "-" + s.slice(1).padStart(w, "0") : s.padStart(w, "0")))
-      .join(o.sep ?? "\n");
-  }
-  return out.join(o.sep ?? "\n");
+}
+
+export function seqNums(nums: number[], decimals: number, o: SeqOpts = {}): string {
+  return [...seqChunks(nums, decimals, o)].join("");
 }
 
 /** Fisher–Yates。random 可注入，测试里给固定序列 */
