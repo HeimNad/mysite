@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: LicenseRef-Public-Domain
+// SPDX-FileCopyrightText: Druel; Lee H:. O:. Smith (Andrew Bulhak); Chaplain Nyan the Wiser (Dan Dart)
+//
+// 这个文件移植自 ddate 0.2.2 的 ddate.c，原程序声明为公有领域（"This program is in the public domain.
+// Distribute freely. Or not."），这个移植也一样。
+//
 // ddate 包：把公历换成 Discordian 历。apt 装的程序包，装的时候才下载。
 //
 // 照 ddate 0.2.2 的 ddate.c 逐行移植（Ubuntu noble 的 0.2.2-1build1，Debian 只打了一个

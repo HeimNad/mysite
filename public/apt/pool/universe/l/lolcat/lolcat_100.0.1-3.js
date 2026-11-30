@@ -1,3 +1,43 @@
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// 这个文件移植自 lolcat 100.0.1 的 lib/lolcat/lol.rb 和 cat.rb，按原程序的 BSD 许可发布。
+// 下面是原文的版权声明和条款，照许可要求原样保留：
+//
+// Copyright (c) 2016, moe@busyloop.net
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are met:
+//     * Redistributions of source code must retain the above copyright
+//       notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above copyright
+//       notice, this list of conditions and the following disclaimer in the
+//       documentation and/or other materials provided with the distribution.
+//     * Neither the name of the lolcat nor the
+//       names of its contributors may be used to endorse or promote products
+//       derived from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+// ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+// SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// lolcat 包（100.0.1，Ruby 写的）。照 lib/lolcat/lol.rb 和 cat.rb 移植：
+//
+// - 每个字符的颜色 = 三条错开 120° 的正弦波，相位是 os + 列号 / spread
+// - 每读一行 os 加 1，所以下一行的彩虹往右错一点
+// - 种子默认随机（0..255），-S 指定
+// - 输出不是终端时（接了管道）原样复制，不上色 —— 原版判断的是 $stdout.tty?
+// - 颜色模式看 COLORTERM。Ubuntu 默认的终端设了 truecolor，所以这里直接用 24 位色
+//
+// -a 的动画：每一行先原地刷 duration 帧（每帧 os 加 spread），刷完才出下一行
+// Source: https://github.com/HeimNad/mysite/blob/main/lib/terminal/lolcat.ts
 var c="lolcat 100.0.1 (c)2011 moe@busyloop.net",h=`
 Usage: lolcat [OPTION]... [FILE]...
 

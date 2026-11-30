@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-FileCopyrightText: 1997-1999 Jason Gunthorpe and the APT authors
+// SPDX-FileCopyrightText: Fernando Ribeiro, Robert Millan, Christopher Allan Webber (the cows)
+//
+// 这个文件移植自 apt 2.7.14 的 apt-private/private-moo.cc，所以和 apt 一样按 GPL 第 2 版或更高版本发布，
+// 全文见 LICENSES/GPL-2.0-or-later.txt。仓库里其余代码的 MIT 许可不适用于这个文件。
+//
 // apt moo。照 apt 2.7.14（Ubuntu noble）的 apt-private/private-moo.cc 逐行移植。
 //
 // 多敲几个 moo 换一头牛：apt moo 是第 1 头，apt moo moo 第 2 头，apt moo moo moo 第 3 头，

@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 1999-2017 Chris Allegretta
+// SPDX-FileCopyrightText: 2017-present Abishek V Ashok
+//
+// 这个文件逐段移植自 cmatrix 2.0 的 cmatrix.c，所以和原程序一样按 GPL 第 3 版或更高版本发布，
+// 全文见 LICENSES/GPL-3.0-or-later.txt。仓库里其余代码的 MIT 许可不适用于这个文件。
+//
 // cmatrix 包（2.0-6）。照 cmatrix.c 的默认"新式滚动"移植：
 //
 // - 每隔一列一条字符流，长度、间隔、速度都是随机的

@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2002-2008, 2010, 2012-2015, 2017, 2021, 2023 Andrew Wood
+//
+// 这个文件移植自 pv 1.8.5 的 src/pv/display.c 和 loop.c，所以和原程序一样按 GPL 第 3 版或更高版本发布，
+// 全文见 LICENSES/GPL-3.0-or-later.txt。仓库里其余代码的 MIT 许可不适用于这个文件。
+//
 // pv 包（1.8.5）。数据原样往下传，同时在 stderr 上原地刷一行状态。
 //
 // 照 src/pv/display.c 移植，默认格式是 "%b %t %r %p %e"：

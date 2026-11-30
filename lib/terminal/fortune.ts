@@ -1,3 +1,11 @@
+// fortune 的选取逻辑是自己写的，按仓库的 MIT 许可发布。
+// 装包时下载的格言数据（public/apt/pool/universe/f/fortune-mod/ 下的 JSON）取自 fortune-mod，
+// 按 BSD 许可发布，版权声明照许可要求保留在这里：
+//
+//   Copyright (c) 1991 The Regents of the University of California.
+//   All rights reserved.
+//   （条款见 LICENSES/BSD-3-Clause.txt；原文第 3 条按伯克利的说明已删除）
+//
 // fortune（fortune-mod 1.99.1）。装包时下载的是 fortunes-min 那三个格言文件：
 // fortunes、literature、riddles，原文取自 Debian 的 fortune-mod 源码包，BSD 许可。
 //

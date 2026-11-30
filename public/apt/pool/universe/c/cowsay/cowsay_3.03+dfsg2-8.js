@@ -1,3 +1,18 @@
+// SPDX-License-Identifier: Artistic-1.0-Perl
+// SPDX-FileCopyrightText: 1999-2000 Tony Monroe
+//
+// 这个文件移植自 cowsay 3.03 的 Perl 脚本。cowsay 可以按 Artistic License 或 GPL 发布，
+// 这里选 Artistic，全文见 LICENSES/Artistic-1.0-Perl.txt。仓库里其余代码的 MIT 许可不适用于这个文件。
+//
+// cowsay 包（Debian 3.03+dfsg2-8）。原版是一个 Perl 脚本，这里逐段移植：
+//
+// 1. 文字用 Text::Wrap 的 fill 折到 40 列：段落按"换行后跟空白"切开，段内空白压成一个，
+//    每行最多 39 个字符，单词比这还长就硬切
+// 2. 气泡按显示宽度补齐（中文算 2 格），但折行数的是字符 —— 原版就是这样混着用的
+// 3. 牛是 .cow 文件里一段 Perl heredoc，要按双引号字符串的规则插值。原版直接 do 那个文件，
+//    所以 Perl 的怪癖全部照搬：@9 会被当成空数组吞掉，行尾的 $ 会连着下一行开头的 . 被读成
+//    特殊变量 $.。calvin 那头牛因此本来就少了一行，真 cowsay 也是这样
+// Source: https://github.com/HeimNad/mysite/blob/main/lib/terminal/cowsay.ts
 var U=/[\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6\u{20000}-\u{3FFFD}]/u;function y(t){let e=0;for(let _ of t)e+=U.test(_)?2:1;return e}var f={apt:`       $thoughts (__)
          ($eyes)
    /------\\\\/

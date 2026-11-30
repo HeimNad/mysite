@@ -128,4 +128,17 @@ NEXT_PUBLIC_SITE_URL=https://你的域名
 请参阅 [提交历史](https://github.com/HeimNad/mysite/commits/main)。在网站上执行 `git log` 也能看到同样的记录。
 
 # 许可
-`content/` 和 `assets/` 中的文字和图片归作者所有，使用前需要征得作者同意。其余代码可以自由使用。
+代码按 [MIT](LICENSE) 发布，下面这些文件除外。它们移植自别的程序，沿用原程序的许可证，全文在 `LICENSES/` 目录里。
+
+| 文件 | 移植自 | 许可证 |
+|---|---|---|
+| `lib/terminal/cmatrix.ts` | cmatrix 2.0 | GPL-3.0-or-later |
+| `lib/terminal/pv.ts` | pv 1.8.5 | GPL-3.0-or-later |
+| `lib/terminal/moo.ts` | apt 2.7.14 | GPL-2.0-or-later |
+| `lib/terminal/cowsay.ts`、`lib/terminal/cows.ts` | cowsay 3.03 | Artistic-1.0-Perl |
+| `lib/terminal/lolcat.ts` | lolcat 100.0.1 | BSD-3-Clause |
+| `lib/terminal/ddate.ts` | ddate 0.2.2 | 公有领域 |
+
+fortune 的格言取自 fortune-mod，按 BSD 许可发布，Copyright (c) 1991 The Regents of the University of California。figlet 的字体是 FIGlet 自带的 Standard，作者和许可写在字体文件开头。
+
+`content/` 和 `assets/` 中的文字和图片归作者所有，使用前需要征得作者同意。

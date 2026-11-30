@@ -12,9 +12,26 @@
 // 依赖会被打进包文件（htop 用到 elapsed/human/padCols 共约 35 行）——
 // 真的 .deb 也是这样，小工具代码各自带一份
 import { build } from "esbuild";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { PACKAGES } from "../lib/terminal/packages.ts";
+import { ME } from "../lib/site/me.ts";
+
+/**
+ * 移植自别人程序的包（文件以 SPDX 标识开头）要带着许可声明出去：
+ * 压缩会删掉所有注释，所以把开头那段注释原样放回产物最前面，再写上源码在哪。
+ * GPL 要求分发时附上取得源码的途径，BSD 要求附上版权声明
+ */
+function licenseBanner(entry) {
+  const src = readFileSync(entry, "utf8");
+  if (!src.startsWith("// SPDX")) return "";
+  const head = [];
+  for (const line of src.split("\n")) {
+    if (!line.startsWith("//")) break;
+    head.push(line);
+  }
+  return [...head, `// Source: ${ME.repo}/blob/main/${entry}`].join("\n");
+}
 
 // 只有登记了 entry 的是程序包。数据包（figlet 的字体）本来就是文件，不用编
 for (const pkg of Object.values(PACKAGES)) {
@@ -27,6 +44,7 @@ for (const pkg of Object.values(PACKAGES)) {
     format: "esm",
     target: "es2022", // 和 tsconfig 的 lib 对齐；Object.hasOwn 要 ES2022
     minify: true,
+    banner: { js: licenseBanner(entry) },
     write: false,
     outfile: out,
   });

@@ -1,3 +1,18 @@
+// SPDX-License-Identifier: LicenseRef-Public-Domain
+// SPDX-FileCopyrightText: Druel; Lee H:. O:. Smith (Andrew Bulhak); Chaplain Nyan the Wiser (Dan Dart)
+//
+// 这个文件移植自 ddate 0.2.2 的 ddate.c，原程序声明为公有领域（"This program is in the public domain.
+// Distribute freely. Or not."），这个移植也一样。
+//
+// ddate 包：把公历换成 Discordian 历。apt 装的程序包，装的时候才下载。
+//
+// 照 ddate 0.2.2 的 ddate.c 逐行移植（Ubuntu noble 的 0.2.2-1build1，Debian 只打了一个
+// 段错误的补丁）。Discordian 历一年 5 季，每季 73 天，一周 5 天；
+// 闰年多出来的 2 月 29 日叫 St. Tib's Day，不属于任何季，也不算星期几。
+// 没有 gettext，所以中文环境下也是英文。
+//
+// 闰年判断照抄原版：只看能不能被 4 整除，不管整百年。2100 年它会算错，真 ddate 也会
+// Source: https://github.com/HeimNad/mysite/blob/main/lib/terminal/ddate.ts
 var D=["Sweetmorn","Boomtime","Pungenday","Prickle-Prickle","Setting Orange"],k=["SM","BT","PD","PP","SO"],T=["Chaos","Discord","Confusion","Bureaucracy","The Aftermath"],S=["Chs","Dsc","Cfn","Bcy","Afm"],A=[["Mungday","Chaoflux"],["Mojoday","Discoflux"],["Syaday","Confuflux"],["Zaraday","Bureflux"],["Maladay","Afflux"]],d=["Hail Eris!","All Hail Discordia!","Kallisti!","Fnord.","Or not.","Wibble.","Pzat!","P'tang!","Frink!","Grudnuk demand sustenance!","Keep the Lasagna flying!","You are what you see.","Or is it?","This statement is false.","Lies and slander, sire!","Hee hee hee!","Hail Eris, Hack Linux!",""],w="%{%A, %B %d%}, %Y YOLD",M="Today is %{%A, the %e day of %B%} in the YOLD %Y%N%nCelebrate %H",E=n=>Math.floor(n/10)===1?"th":n%10===1?"st":n%10===2?"nd":n%10===3?"rd":"th",l=n=>{let e=n+1166;return e%4===0&&(e%100!==0||e%400===0)};function b(n){for(n.yday=n.day;n.day>=73;)n.season++,n.day-=73;return n}function O(n,e){let t={season:0,day:n,yday:0,year:e+1166};return t.year%4===2&&(t.day===59?t.day=-1:t.day>59&&(t.day-=1)),b(t)}function Y(n,e,t){let s=[31,28,31,30,31,30,31,31,30,31,30,31];if(n<1||n>12||t===0)return null;if(e<1||e>s[n-1]){let r=t%4===0&&(t%100!==0||t%400===0);if(!(n===2&&e===29&&r))return null}let i=0;for(let r=0;r<n-1;r++)i+=s[r];let a={season:0,day:i+e-1,yday:0,year:t+1166+(t<0?1:0)};return a.year%4===2&&a.day===59&&e===29&&(a.day=-1),b(a)}function p(n,e){let t=185-n+(n<59&&l(e)?1:0);for(;e<9827;)t+=l(++e)?366:365;for(;e>9827;)t-=l(e--)?366:365;return t}function y(n,e,t=Math.random){let s=-1,i=0;for(let r=0;r<n.length;r++){if(n[r]!=="%")continue;let o=n[r+1];"Aade".includes(o)&&o!==void 0?s>0?i=r+1:s=r:o==="{"?s=r:o==="}"&&(i=r+1)}let a="";for(let r=0;r<n.length;r++){if(r===s&&e.day===-1){a+="St. Tib's Day",r=i;continue}if(n[r]!=="%"){a+=n[r];continue}switch(n[++r]){case"A":a+=D[e.yday%5];break;case"a":a+=k[e.yday%5];break;case"B":a+=T[e.season];break;case"b":a+=S[e.season];break;case"d":a+=String(e.day+1);break;case"e":a+=`${e.day+1}${E(e.day+1)}`;break;case"H":(e.day===4||e.day===49)&&(a+=A[e.season][e.day===49?1:0]);break;case"N":if(e.day!==4&&e.day!==49)return a;break;case"n":a+=`
 `;break;case"t":a+="	";break;case"Y":a+=String(e.year);break;case".":a+=d[Math.floor(t()*d.length)];break;case"X":a+=String(p(e.yday,e.year));break}}return a}var u="usage: ddate [+format] [day month year]";function H(n,e,t=Math.random){let s,i=0;for(;i<n.length;i++){let c=n[i];if(c.startsWith("+"))s=c.slice(1);else{if(c.startsWith("-"))throw new Error(c[1]==="V"?`ddate (Stand Alone)
 ${u}`:u);break}}let a=n.slice(i);if(a.length===3){let[c,h,m]=a.map(g=>parseInt(g,10)||0),f=Y(h,c,m);if(!f)throw new Error("Invalid date -- out of range");return y(s??w,f,t)}if(a.length)throw new Error(u);let r=new Date(e.getFullYear(),0,1),o=Math.round((new Date(e.getFullYear(),e.getMonth(),e.getDate()).getTime()-r.getTime())/864e5);return y(s??M,O(o,e.getFullYear()),t)}export{H as ddate,y as format};

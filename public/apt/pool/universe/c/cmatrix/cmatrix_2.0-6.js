@@ -1,3 +1,20 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 1999-2017 Chris Allegretta
+// SPDX-FileCopyrightText: 2017-present Abishek V Ashok
+//
+// 这个文件逐段移植自 cmatrix 2.0 的 cmatrix.c，所以和原程序一样按 GPL 第 3 版或更高版本发布，
+// 全文见 LICENSES/GPL-3.0-or-later.txt。仓库里其余代码的 MIT 许可不适用于这个文件。
+//
+// cmatrix 包（2.0-6）。照 cmatrix.c 的默认"新式滚动"移植：
+//
+// - 每隔一列一条字符流，长度、间隔、速度都是随机的
+// - 流的最下面那个字是头，白色；后面拖着的是绿色
+// - 默认 40ms 一帧（-u 4，每档 10ms），数字键 0-9 现场调速
+// - q 或 Ctrl+C 退出；!@#$%^& 换颜色，r 彩虹，b/B/n 粗体，a 异步，p 暂停，m 全换成 λ
+//
+// 没做的：-L 锁屏模式。锁住之后 q 和 Ctrl+C 都退不出去，原版要从别的终端杀掉，
+// 这个页面里没有"别的终端"，等于把人锁死。-o 旧式滚动和 -l/-x 换字体的也没做
+// Source: https://github.com/HeimNad/mysite/blob/main/lib/terminal/cmatrix.ts
 var g=["green","red","blue","white","yellow","cyan","magenta","black"],v=[" Usage: cmatrix -[abBcfhlsmVx] [-u delay] [-C color]"," -a: Asynchronous scroll"," -b: Bold characters on"," -B: All bold characters (overrides -b)"," -c: Use Japanese characters as seen in the original matrix. Requires appropriate fonts"," -f: Force the linux $TERM type to be on"," -l: Linux mode (uses matrix console font)"," -L: Lock mode (can be closed from another terminal)"," -o: Use old-style scrolling"," -h: Print usage and exit"," -n: No bold characters (overrides -b and -B, default)",' -s: "Screensaver" mode, exits on first keystroke'," -x: X window mode, use if your xterm is using mtx.pcf"," -V: Print version information and exit"," -u delay (0 - 10, default 4): Screen update delay"," -C [color]: Use this color for matrix (default green)"," -r: rainbow mode"," -m: lambda mode"].join(`
 `),w=` CMatrix version 2.0 (compiled 11:42:14, Sep  8 2023)
 Email: abishekvashok@gmail.com

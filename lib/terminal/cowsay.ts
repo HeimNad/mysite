@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: Artistic-1.0-Perl
+// SPDX-FileCopyrightText: 1999-2000 Tony Monroe
+//
+// 这个文件移植自 cowsay 3.03 的 Perl 脚本。cowsay 可以按 Artistic License 或 GPL 发布，
+// 这里选 Artistic，全文见 LICENSES/Artistic-1.0-Perl.txt。仓库里其余代码的 MIT 许可不适用于这个文件。
+//
 // cowsay 包（Debian 3.03+dfsg2-8）。原版是一个 Perl 脚本，这里逐段移植：
 //
 // 1. 文字用 Text::Wrap 的 fill 折到 40 列：段落按"换行后跟空白"切开，段内空白压成一个，

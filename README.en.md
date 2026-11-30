@@ -128,4 +128,17 @@ Please open an issue in [Issues](https://github.com/HeimNad/mysite/issues).
 See the [commit history](https://github.com/HeimNad/mysite/commits/main). Running `git log` on the site shows the same history.
 
 # License
-The text and images in `content/` and `assets/` belong to the author and need the author's permission to be used. The rest of the code is free to use.
+The code is released under the [MIT](LICENSE) license, except for the files below. They are ported from other programs and keep those programs' licenses, whose full texts are in the `LICENSES/` directory.
+
+| File | Ported from | License |
+|---|---|---|
+| `lib/terminal/cmatrix.ts` | cmatrix 2.0 | GPL-3.0-or-later |
+| `lib/terminal/pv.ts` | pv 1.8.5 | GPL-3.0-or-later |
+| `lib/terminal/moo.ts` | apt 2.7.14 | GPL-2.0-or-later |
+| `lib/terminal/cowsay.ts`, `lib/terminal/cows.ts` | cowsay 3.03 | Artistic-1.0-Perl |
+| `lib/terminal/lolcat.ts` | lolcat 100.0.1 | BSD-3-Clause |
+| `lib/terminal/ddate.ts` | ddate 0.2.2 | Public domain |
+
+The fortune cookies come from fortune-mod under the BSD license, Copyright (c) 1991 The Regents of the University of California. The figlet font is FIGlet's own Standard font; its authors and terms are at the top of the font file.
+
+The text and images in `content/` and `assets/` belong to the author and need the author's permission to be used.
