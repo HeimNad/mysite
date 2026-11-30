@@ -98,7 +98,7 @@ test("Safari 上内存条是 null，不是 0", () => {
 
 test("没装的时候 htop 不存在，装了才有", async () => {
   const bare = await execute("htop", ctxOf(ROOT, at()));
-  assert.match(bare.error!, /Command 'htop' not found/);
+  assert.match(bare.error!, /找不到命令 “htop”/);
   assert.match(bare.error!, /sudo apt install htop/);
 });
 

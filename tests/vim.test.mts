@@ -137,7 +137,7 @@ test("文件末尾之后用 ~ 填，和真 vim 一样", () => {
 
 test("没装的时候 vim 不存在，装了才有", async () => {
   const bare = await execute("vim a.txt", ctxOf(ROOT, at()));
-  assert.match(bare.error!, /Command 'vim' not found/);
+  assert.match(bare.error!, /找不到命令 “vim”/);
   assert.match(bare.error!, /sudo apt install vim/);
 });
 

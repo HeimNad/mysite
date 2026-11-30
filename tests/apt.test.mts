@@ -24,8 +24,11 @@ test("没装的时候 figlet 处处都不存在", async () => {
 
   // 照抄 Ubuntu 的 command-not-found —— 它就是这套包管理的发现机制
   const r = await run("figlet hi", ctx);
-  assert.match(r.error!, /Command 'figlet' not found/);
-  assert.match(r.error!, /sudo apt install figlet/);
+  assert.equal(r.error, "找不到命令 “figlet”，但可以通过以下软件包安装它：\nsudo apt install figlet");
+  assert.equal(
+    (await run("figlet hi", ctxOf(ROOT, at(), [], "en"))).error,
+    "Command 'figlet' not found, but can be installed with:\nsudo apt install figlet"
+  );
 
   const help = (await run("help", ctx)).output as string;
   assert.doesNotMatch(help, /figlet/, "help 里不该列出没装的命令");
@@ -77,7 +80,8 @@ test("sudo apt install 走完整个流程，数字来自真实下载", async () 
 test("sudo 只借给 apt，别的照旧不在 sudoers 里", async () => {
   const ctx = ctxOf(ROOT);
   assert.match((await run("sudo ls", ctx)).error!, /sudoers/);
-  assert.match((await run("sudo rm -rf /", ctx)).error!, /nice try/);
+  // rm 也不例外：不在 sudoers 里就是不在
+  assert.equal((await run("sudo rm -rf /", ctx)).error, (await run("sudo ls", ctx)).error);
 });
 
 test("重复装和装不存在的包，说的都是 apt 的话", async () => {
@@ -111,7 +115,7 @@ test("remove 真的卸掉：命令跟着一起消失", async () => {
   assert.match(outText, /正在卸载 figlet \(2\.2\.5-3\) \.\.\./);
 
   assert.ok(!ctx.pkgs.has("figlet"), "ctx 里真的没了");
-  assert.match((await run("figlet hi", ctx)).error!, /Command 'figlet' not found/);
+  assert.match((await run("figlet hi", ctx)).error!, /找不到命令 “figlet”/);
   assert.doesNotMatch((await run("help", ctx)).output as string, /figlet/);
 });
 

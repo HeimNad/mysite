@@ -1603,10 +1603,6 @@ export const COMMANDS: Record<string, Cmd> = {
     desc: { zh: "以另一个用户身份执行命令", en: "execute a command as another user" },
     hidden: true,
     run(args, stdin, ctx) {
-      if (args.join(" ").includes("rm -rf"))
-        throw new Error(
-          ctx.t("nice try. 这个网站可是我一行行写的。", "nice try. I wrote this site line by line.")
-        );
       // apt 是唯一借得到 root 的命令 —— 装包本来就该要权限，其余照旧不在 sudoers 里
       const [name, ...rest] = args;
       if (name === "apt") return COMMANDS.apt.run(rest, stdin, { ...ctx, asRoot: true });

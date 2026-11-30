@@ -747,7 +747,7 @@ test("sudo apt install figlet：真下载、真出现、刷新还在", async ({ 
 
   // 没装之前：照抄 Ubuntu 的 command-not-found，它就是发现机制
   await run(page, "figlet hi");
-  await expect(log).toContainText("Command 'figlet' not found");
+  await expect(log).toContainText("找不到命令 “figlet”");
   await expect(log).toContainText("sudo apt install figlet");
 
   // 不加 sudo 拿不到 dpkg 的锁。站点是中文的，apt 也就说中文 —— 真 apt 一样
@@ -785,7 +785,7 @@ test("apt remove 真的卸掉，刷新之后也还是没有", async ({ page }) =
 
   // 命令真的又没了 —— 不是只打印一句卸载成功
   await run(page, "figlet hi");
-  await expect(log).toContainText("Command 'figlet' not found");
+  await expect(log).toContainText("找不到命令 “figlet”");
 
   // Tab 也补不出来了：补全和命令查找走的是同一份已装列表
   await input.fill("figl");
@@ -796,7 +796,7 @@ test("apt remove 真的卸掉，刷新之后也还是没有", async ({ page }) =
   await page.reload();
   await expect(term(page).log).toContainText("欢迎来到");
   await run(page, "figlet ok");
-  await expect(term(page).log).toContainText("Command 'figlet' not found");
+  await expect(term(page).log).toContainText("找不到命令 “figlet”");
 });
 
 test("切到英文，apt 就说英文 —— 同一条命令两套 gettext 译文", async ({ page }) => {
@@ -820,7 +820,7 @@ test("装程序包是从 /apt/ 真取一次，不是从打包器的 chunk", asyn
   const { log } = await boot(page);
 
   await run(page, "htop");
-  await expect(log).toContainText("Command 'htop' not found");
+  await expect(log).toContainText("找不到命令 “htop”");
   fromApt.length = 0;
   fromChunks.length = 0;
 

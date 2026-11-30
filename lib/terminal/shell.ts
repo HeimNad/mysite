@@ -107,12 +107,15 @@ export async function execute(input: string, ctx: Omit<Ctx, "piped">): Promise<E
       const found = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
       const cmd = found && available(found, ctx.pkgs) ? found : undefined;
       if (!cmd) {
-        // 命令存在但包没装 —— 照抄 Ubuntu 的 command-not-found，
-        // 它顺带就是这套包管理的发现机制，不需要在 help 里另外打广告
+        // 命令存在但包没装 —— 照抄 Ubuntu 的 command-not-found（23.04.0），
+        // 它顺带就是这套包管理的发现机制，不需要在 help 里另外打广告。
+        // 它走 gettext，中文取自它自带的 zh_CN.po；两行之间没有空行
         if (found?.pkg)
           throw new Error(
-            `Command '${name}' not found, but can be installed with:\n` +
-              `sudo apt install ${found.pkg}`
+            ctx.t(
+              `找不到命令 “${name}”，但可以通过以下软件包安装它：`,
+              `Command '${name}' not found, but can be installed with:`
+            ) + `\nsudo apt install ${found.pkg}`
           );
         throw new Error(
           ctx.t(

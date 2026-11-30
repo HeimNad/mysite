@@ -52,7 +52,7 @@ heimnad@web:~$ cat skills.txt | grep Language | wc -l
 
 ```
 heimnad@web:~$ figlet hi
-Command 'figlet' not found, but can be installed with:
+找不到命令 “figlet”，但可以通过以下软件包安装它：
 sudo apt install figlet
 ```
 
